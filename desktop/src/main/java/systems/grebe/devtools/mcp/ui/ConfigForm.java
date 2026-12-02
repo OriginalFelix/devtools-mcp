@@ -155,10 +155,19 @@ public class ConfigForm {
         Map<ConfigGroup, List<Node>> pages = new LinkedHashMap<>();
         fields.forEach((g, own) -> {
             List<Node> nodes = new ArrayList<>();
-            for (int i = 0; i < own.size(); i++) {
-                nodes.addAll(row(own.get(i), g.shortLabel(own.get(i)), values, i + 1));
+            int first = 1;
+            if (g.help() != null) {
+                Label label = formLabel("Beispiel");
+                Label help = new Label(g.help());
+                help.getStyleClass().addAll("mono", "group-help");
+                GridPane.setConstraints(label, 0, first);
+                GridPane.setConstraints(help, 1, first++);
+                nodes.addAll(List.of(label, help));
             }
-            if (own.isEmpty()) {
+            for (int i = 0; i < own.size(); i++) {
+                nodes.addAll(row(own.get(i), g.shortLabel(own.get(i)), values, i + first));
+            }
+            if (own.isEmpty() && g.help() == null) {
                 Label none = new Label("Keine weiteren Einstellungen.");
                 none.getStyleClass().add("form-help");
                 GridPane.setConstraints(none, 1, 1);

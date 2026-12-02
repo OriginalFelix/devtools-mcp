@@ -16,12 +16,18 @@ import java.util.Objects;
  *
  * @param id    technische ID, Präfix der Schlüssel
  * @param label Anzeigename, steht in den Beschriftungen der Felder vorn („Jira: Server-URL“)
+ * @param help  Text, den die Desktop-UI über den Einstellungen der Gruppe zeigt (Festbreitenschrift, z.B. ein
+ *              Code-Beispiel), oder {@code null}
  */
-public record ConfigGroup(String id, String label) {
+public record ConfigGroup(String id, String label, String help) {
 
     public ConfigGroup {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(label, "label");
+    }
+
+    public ConfigGroup(String id, String label) {
+        this(id, label, null);
     }
 
     public String key(String field) {

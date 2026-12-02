@@ -66,6 +66,11 @@ dependencies {
     // Decompiler-Modul: Vineflower (gepflegter Fernflower-Fork, versteht aktuelle Java-Features, ohne Abhängigkeiten)
     implementation("org.vineflower:vineflower:1.12.0")
 
+    // OpenRewrite-Modul: Formatierungs-Regeln (Rezepte) auf Java-Quelltext; Parser passend zur Laufzeit-JVM (Java 25)
+    val rewriteVersion = "8.90.4"
+    implementation("org.openrewrite:rewrite-java:$rewriteVersion")
+    runtimeOnly("org.openrewrite:rewrite-java-25:$rewriteVersion")
+
     // SSH-Modul: Befehle und SFTP über JSch (gepflegter Fork mit aktuellen Algorithmen, ohne weitere Abhängigkeiten)
     implementation("com.github.mwiede:jsch:2.27.2")
 
