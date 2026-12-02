@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.checkbox.Checkbox;
@@ -52,7 +53,7 @@ public class GlobalSettingsView extends HorizontalLayout {
         moduleList.addValueChangeListener(e -> show());
         VerticalLayout left = new VerticalLayout(new H2("Global"), new Paragraph("Vorgaben für alle Desktop-Apps, "
                 + "soweit Benutzer oder Profile nichts überschreiben. „Sperren“ verbietet das Überschreiben."),
-                moduleList);
+                ModuleForm.filter(modules, moduleList), moduleList);
         left.setWidth("20rem");
         left.setPadding(false);
         panel.setPadding(false);
@@ -85,8 +86,10 @@ public class GlobalSettingsView extends HorizontalLayout {
 
         Map<String, Checkbox> presetBoxes = new LinkedHashMap<>();
         Map<String, FieldEditor> editors = new LinkedHashMap<>();
+        Map<String, Component> rows = new LinkedHashMap<>();
+        Map<String, String> groups = ModuleForm.groups(m.schema());
         for (ConfigField f : m.schema()) {
-            FieldEditor ed = FieldEditor.of(f);
+            FieldEditor ed = FieldEditor.of(ModuleForm.shortLabel(f, groups));
             boolean preset = current.values().containsKey(f.key());
             ed.setValue(preset ? current.values().get(f.key()) : f.defaultValue());
             ed.setReadOnly(!preset);
@@ -102,17 +105,20 @@ public class GlobalSettingsView extends HorizontalLayout {
             row.setWidthFull();
             row.setFlexGrow(1, ed.component());
             row.setAlignItems(FlexComponent.Alignment.CENTER);
-            panel.add(row);
+            rows.put(f.key(), row);
         }
+        ModuleForm.layout(m.schema(), groups, rows).forEach(panel::add);
 
         Map<String, Select<String>> tools = new LinkedHashMap<>();
         if (m.hasTools()) {
             panel.add(new H3("Tools"), lockBox(Overrides.TOOLS, locks, lockBoxes));
+            Map<String, String> descriptions = ModuleForm.toolDescriptions(m);
             Set<String> names = new TreeSet<>();
             m.tools().forEach(d -> names.add(d.name()));
             names.addAll(current.tools().keySet());
             for (String name : names) {
                 Select<String> s = SettingsView.tristate(name, current.tools().get(name));
+                s.setHelperText(descriptions.get(name));
                 tools.put(name, s);
                 panel.add(s);
             }

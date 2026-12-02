@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.checkbox.Checkbox;
@@ -88,7 +89,8 @@ public class SettingsView extends HorizontalLayout {
         moduleList.setItems(modules);
         moduleList.setRenderer(new TextRenderer<>(ModuleDescriptor::displayName));
         moduleList.addValueChangeListener(e -> show());
-        VerticalLayout left = new VerticalLayout(new H2("Einstellungen"), target, moduleList);
+        VerticalLayout left = new VerticalLayout(new H2("Einstellungen"), target, ModuleForm.filter(modules, moduleList),
+                moduleList);
         left.setWidth("20rem");
         left.setPadding(false);
 
@@ -139,8 +141,10 @@ public class SettingsView extends HorizontalLayout {
 
         Map<String, Checkbox> overrideBoxes = new LinkedHashMap<>();
         Map<String, FieldEditor> editors = new LinkedHashMap<>();
+        Map<String, Component> rows = new LinkedHashMap<>();
+        Map<String, String> groups = ModuleForm.groups(m.schema());
         for (ConfigField f : m.schema()) {
-            FieldEditor ed = FieldEditor.of(f);
+            FieldEditor ed = FieldEditor.of(ModuleForm.shortLabel(f, groups));
             boolean fromProjects = ProjectInfo.projectField(m.id(), f.key());
             boolean locked = locks.contains(f.key()) || fromProjects;
             boolean overridden = current.values().containsKey(f.key()) && !locked;
@@ -168,10 +172,11 @@ public class SettingsView extends HorizontalLayout {
             row.setWidthFull();
             row.setFlexGrow(1, ed.component());
             row.setAlignItems(FlexComponent.Alignment.CENTER);
-            panel.add(row);
+            rows.put(f.key(), row);
             overrideBoxes.put(f.key(), box);
             editors.put(f.key(), ed);
         }
+        ModuleForm.layout(m.schema(), groups, rows).forEach(panel::add);
 
         Map<String, Select<String>> toolSelects = new LinkedHashMap<>();
         if (m.hasTools()) {
@@ -180,10 +185,12 @@ public class SettingsView extends HorizontalLayout {
             tools.addAll(current.tools().keySet());
             tools.addAll(inherited.toolMap().keySet());
             boolean toolsLocked = locks.contains(Overrides.TOOLS);
+            Map<String, String> descriptions = ModuleForm.toolDescriptions(m);
             panel.add(new H3("Tools"));
             for (String tool : tools) {
                 Select<String> s = tristate(tool + " (geerbt: " + label(inherited.toolMap().get(tool)) + ")"
                         + (user.grants().tool(m.id(), tool) ? "" : " – keine Berechtigung"), current.tools().get(tool));
+                s.setHelperText(descriptions.get(tool));
                 lockHint(s, toolsLocked);
                 toolSelects.put(tool, s);
                 panel.add(s);

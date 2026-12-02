@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.HasValue;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.checkbox.Checkbox;
@@ -47,7 +48,7 @@ abstract class FieldEditor {
     abstract void setReadOnly(boolean readOnly);
 
     static FieldEditor of(ConfigField f) {
-        return switch (f.type()) {
+        FieldEditor ed = switch (f.type()) {
             case SECRET -> new Secret(f);
             case BOOLEAN -> new Bool(f);
             case ENUM -> new Choice(f);
@@ -55,6 +56,10 @@ abstract class FieldEditor {
             case RECORD_LIST -> new Records(f);
             default -> new Text(f);
         };
+        if (ed.component() instanceof HasValue<?, ?> v) { // Pflichtfeld-Stern wie „ *“ in der Desktop-App
+            v.setRequiredIndicatorVisible(f.required());
+        }
+        return ed;
     }
 
     static String help(ConfigField f) {
