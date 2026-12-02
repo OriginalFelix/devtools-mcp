@@ -1522,7 +1522,11 @@ jede Ebene speichert nur, was sie vorgibt bzw. überschreibt. Speichern in der D
   „Modul an/aus“ oder alle Tool-Schalter eines Moduls. Gesperrtes gilt nur global; Überschreibungen werden beim Speichern abgelehnt und beim
   Auflösen ignoriert (auch bestehende).
 * Die Formulare der Web-UI entstehen aus den Modulen, die die Desktop-Apps melden (Tabelle `module_catalog`) – auch
-  aus Plugins. Solange sich keine App verbunden hat, zeigt die Web-UI keine Module.
+  aus Plugins. Solange sich keine App verbunden hat, zeigt die Web-UI keine Module. Aufgebaut sind sie wie in der
+  Desktop-App: Modulliste mit Filter, Pflichtfelder mit Stern, Tools mit Beschreibung, und die Felder von
+  Provider-Gruppen (Jira, GitHub …) je Gruppe auf einem Reiter statt untereinander. Die Gruppe geht nicht mit dem
+  Katalog an den Server; die Web-UI erkennt sie am Muster `<gruppe>.enabled` / „<Gruppe>: aktiv“ aus `ConfigGroup`.
+  *Verbindung testen* und Modul-Aktionen gibt es nur in der Desktop-App – der Server führt keine Module aus.
 
 ### Projekte und Freigaben
 
@@ -1870,6 +1874,12 @@ Eigene Skills und Memories lassen sich auf dem Team-Server freigeben – für **
 Benutzer einer Rolle** oder für **alle**. Anders als die [Kooperation](#kooperation-zwischen-instanzen-und-geräten)
 (einmalige Kopie an eine Adresse) bleibt das Geteilte beim Eigentümer: Die Empfänger sehen immer den aktuellen Stand,
 schreibgeschützt, bis die Freigabe zurückgenommen wird.
+
+**Web-UI des Team-Servers:** Die Seiten **Skills** und **Memories** bieten dasselbe wie die Tabs der Desktop-App –
+suchen und filtern, ansehen, bearbeiten, löschen, freigeben; bei Skills außerdem anlegen, Dateien (hochladen,
+herunterladen, Text bearbeiten, entfernen), Historie und mit „Vorlagen veröffentlichen“ globale Vorlagen; bei Memories
+Dateien ansehen, herunterladen und entfernen. Die Knöpfe richten sich nach denselben Tool-Rechten wie die GraphQL-API
+(z.B. `skills_update`, `memories_delete`). Änderungen durch das LLM erscheinen nach dem Neuladen der Seite.
 
 * **LLM:** `skills_share(name, users, roles, everyone, revoke)` bzw. `memories_share(id, …)` – Benutzer per Anmeldename
   oder E-Mail, Rollen per Name; ohne Ziele zeigt das Tool die bestehenden Freigaben, `revoke=true` nimmt zurück. Vor
