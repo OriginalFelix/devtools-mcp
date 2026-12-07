@@ -14,6 +14,8 @@ import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -94,7 +96,7 @@ public class ModuleDetailPane extends ScrollPane {
         overlay.setWrapText(true);
         overlay.getStyleClass().add("form-help");
         VBox intro = new VBox(6, header, description, overlay);
-        content.getChildren().addAll(intro, card(configTitle, formHolder, actions, status));
+        VBox body = new VBox(16, card(configTitle, formHolder, actions, status));
         if (!module.actions().isEmpty()) {
             Label actionsTitle = new Label("Aktionen");
             actionsTitle.getStyleClass().add("section-title");
@@ -107,17 +109,22 @@ public class ModuleDetailPane extends ScrollPane {
                 actionPanels.add(panel);
                 actionsCard.getChildren().add(panel);
             }
-            content.getChildren().add(actionsCard);
-        }
-        if ("p6spy".equals(module.id())) {
-            content.getChildren().add(sqlProxyCard());
+            body.getChildren().add(actionsCard);
         }
         if (module.hasTools()) {
-            content.getChildren().add(card(toolsTitle, toolsHint, toolBox));
+            body.getChildren().add(card(toolsTitle, toolsHint, toolBox));
         } else {
             enabled.setVisible(false);
             enabled.setManaged(false);
             configTitle.setText("Einstellungen (gelten für mehrere Module)");
+        }
+        if ("p6spy".equals(module.id())) {
+            body.setPadding(new Insets(12, 0, 0, 0));
+            TabPane tabs = new TabPane(new Tab("Konfiguration", body), new Tab("Auswertung", sqlProxyCard()));
+            tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+            content.getChildren().addAll(intro, tabs);
+        } else {
+            content.getChildren().addAll(intro, body);
         }
 
         this.formHolder = formHolder;
@@ -128,8 +135,6 @@ public class ModuleDetailPane extends ScrollPane {
 
     /** Die Oberfläche des sqlproxy (wie in dessen eigener App): Proxys starten, Protokolle live lesen und auswerten. */
     private static VBox sqlProxyCard() {
-        Label title = new Label("SQL-Proxy & Auswertung");
-        title.getStyleClass().add("section-title");
         // shortcut: vom LLM per p6spy_proxy_start gestartete Proxys erscheinen hier nicht in der Liste – ihr Protokoll
         // lässt sich über „Protokoll öffnen…“ ansehen; für eine gemeinsame Liste müsste SqlProxyView sie übernehmen.
         SqlProxyView view = new SqlProxyView(null);
@@ -137,7 +142,9 @@ public class ModuleDetailPane extends ScrollPane {
         // die Detailseite scrollt – Tabellen brauchen eine feste Höhe
         view.setPrefHeight(760);
         view.setMinHeight(560);
-        return card(title, view);
+        VBox card = card(view);
+        VBox.setMargin(card, new Insets(12, 0, 0, 0));
+        return new VBox(card);
     }
 
     private static VBox card(Node... children) {
