@@ -111,6 +111,46 @@ class MemoryAttachmentTest {
     }
 
     @Test
+    void searchFindsPassagesInAttachedTextFiles() throws Exception {
+        long withLog = save(null);
+        service.save("Heap-Analyse WildFly", "Nichts im Log.", null, null, null, null, List.of(), 5_000);
+        String log = "Start ok\n\n" + "Rauschen ".repeat(100) + "\n\n"
+                + "ERROR OutOfMemoryError im Metaspace nach Deployment von app.war\n\n" + "Ende ".repeat(100);
+        service.attachFile(withLog, "server.log", Files.writeString(work.resolve("server.log"), log), null, false);
+        service.attachFile(withLog, "bild.pdf", Files.write(work.resolve("bild.pdf"), PDF), null, false);
+
+        String one = service.search("metaspace", null, null, null, null, null, null);
+        assertThat(one).contains("1 Memory", "Passender Abschnitt aus server.log:", "OutOfMemoryError im Metaspace")
+                .doesNotContain("Rauschen");
+
+        // Datei-Abschnitt und Memory-Text zählen beide; der Treffer mit beiden Begriffen steht vorn
+        String both = service.search("heap metaspace", null, null, null, null, null, null);
+        assertThat(both).contains("Abschnitt aus server.log: ERROR OutOfMemoryError");
+        assertThat(service.search("kommtnirgendsvor", null, null, null, null, null, null)).contains("Keine Memories");
+
+        // Dateien von vor der Dateisuche werden beim Start eingelesen
+        try (var con = context.getBean(javax.sql.DataSource.class).getConnection(); var st = con.createStatement()) {
+            st.executeUpdate("update memory_file set search_text = null");
+        }
+        assertThat(service.search("deployment", null, null, null, null, null, null)).contains("Keine Memories");
+        service.indexFiles();
+        assertThat(service.search("deployment", null, null, null, null, null, null)).contains("server.log");
+    }
+
+    @Test
+    void chunksAndBm25() {
+        String text = ("a".repeat(400) + "\n\n").repeat(3) + "x".repeat(1_500);
+        assertThat(Bm25.chunks(text)).allSatisfy(c -> assertThat(c.length()).isLessThanOrEqualTo(Bm25.CHUNK))
+                .hasSize(6);
+        assertThat(Bm25.tokens("ABC-123: Heap#Dump")).containsExactly("abc-123", "heap", "dump");
+        double[] s = Bm25.scores(List.of(Bm25.tokens("heapdump heap"), Bm25.tokens("heap und viel anderes"),
+                Bm25.tokens("nichts")), List.of("heap"));
+        assertThat(s[0]).isGreaterThan(s[1]);
+        assertThat(s[1]).isGreaterThan(0);
+        assertThat(s[2]).isZero();
+    }
+
+    @Test
     void pathsStayRelative() {
         assertThat(MemoryService.normalizeFilePath(" logs\\a.log ")).isEqualTo("logs/a.log");
         for (String bad : new String[] {"../x", "/etc/passwd", "a//b", "a b.txt", ""}) {
