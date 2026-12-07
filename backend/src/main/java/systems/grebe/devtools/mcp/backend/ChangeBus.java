@@ -16,7 +16,12 @@ import systems.grebe.devtools.mcp.backend.skills.SkillService;
 public class ChangeBus {
 
     private final Sinks.Many<BackendChanged> sink = Sinks.many().multicast().directBestEffort();
-    private final java.util.concurrent.atomic.AtomicLong revision = new java.util.concurrent.atomic.AtomicLong();
+    // Startwert Uhrzeit statt 0: nach einem Neustart des Backends muss die Revision über der vor dem Neustart liegen,
+    // sonst verwirft die App (BackendConnection#online) jeden neuen Stand als „überholt“ und Overrides greifen nicht.
+    // shortcut: Sekunden, weil revision im GraphQL-Schema Int ist – reicht bis 2038 und solange im Schnitt weniger als
+    // ein Ereignis je Sekunde Laufzeit anfällt; sonst revision im Schema auf Long/String umstellen.
+    private final java.util.concurrent.atomic.AtomicLong revision =
+            new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis() / 1000);
 
     public ChangeBus(SkillService skills, MemoryService memories, ScriptService scripts) {
         skills.addChangeListener(() -> publish(BackendChanged.all(BackendChanged.Topic.SKILLS)));
