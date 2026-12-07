@@ -2,9 +2,19 @@ package systems.grebe.devtools.mcp.backend.api;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
+import graphql.GraphQLContext;
+import graphql.execution.CoercedVariables;
 import graphql.execution.instrumentation.Instrumentation;
+import graphql.language.IntValue;
+import graphql.language.Value;
+import graphql.schema.Coercing;
+import graphql.schema.CoercingParseLiteralException;
+import graphql.schema.CoercingParseValueException;
+import graphql.schema.CoercingSerializeException;
+import graphql.schema.GraphQLScalarType;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.graphql.autoconfigure.GraphQlSourceBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -33,6 +43,7 @@ import org.springframework.web.servlet.function.ServerResponse;
 import org.springframework.web.socket.server.support.DefaultHandshakeHandler;
 import org.springframework.web.socket.server.support.WebSocketHandlerMapping;
 import systems.grebe.devtools.mcp.api.ApiVersions;
+import systems.grebe.devtools.mcp.api.SettingsSnapshot;
 import systems.grebe.devtools.mcp.backend.blobs.BlobController;
 
 /**
@@ -65,6 +76,7 @@ public class ApiConfig {
                     .inspectSchemaMappings(report -> reports.put(version, report));
             builder.configureTypeDefinitions(new ConnectionTypeDefinitionConfigurer());
             wiringConfigurers.orderedStream().forEach(builder::configureRuntimeWiring);
+            builder.configureRuntimeWiring(revisionWiring(version));
             customizers.orderedStream().forEach(c -> c.customize(builder));
             GraphQlSource source = builder.build();
             source.schema(); // Schema jetzt bauen: Fehler beim Start statt bei der ersten Anfrage
@@ -120,4 +132,45 @@ public class ApiConfig {
     static String graphQlPath(int version) {
         return ApiVersions.base(version) + "/graphql";
     }
+
+    /** Erste Version mit {@code Settings.revision: Long!}. */
+    static final int LONG_REVISION = 4;
+
+    /**
+     * Ab {@link #LONG_REVISION} der Skalar {@code Long}; ältere Versionen haben {@code revision: Int!} und bekommen
+     * die Revision in Sekunden – passt in 32 Bit und steigt (wie die in Millisekunden) über Neustarts des Backends.
+     */
+    static RuntimeWiringConfigurer revisionWiring(int version) {
+        return version >= LONG_REVISION ? wiring -> wiring.scalar(LONG)
+                : wiring -> wiring.type("Settings", t -> t.dataFetcher("revision",
+                        env -> Math.toIntExact(env.<SettingsSnapshot>getSource().revision() / 1000)));
+    }
+
+    static final GraphQLScalarType LONG = GraphQLScalarType.newScalar().name("Long")
+            .description("Ganzzahl mit 64 Bit").coercing(new Coercing<Long, Long>() {
+                @Override
+                public Long serialize(Object value, GraphQLContext context, Locale locale) {
+                    if (value instanceof Number n) {
+                        return n.longValue();
+                    }
+                    throw new CoercingSerializeException("Kein Long: " + value);
+                }
+
+                @Override
+                public Long parseValue(Object input, GraphQLContext context, Locale locale) {
+                    if (input instanceof Number n) {
+                        return n.longValue();
+                    }
+                    throw new CoercingParseValueException("Kein Long: " + input);
+                }
+
+                @Override
+                public Long parseLiteral(Value<?> input, CoercedVariables variables, GraphQLContext context,
+                                         Locale locale) {
+                    if (input instanceof IntValue i) {
+                        return i.getValue().longValueExact();
+                    }
+                    throw new CoercingParseLiteralException("Kein Long: " + input);
+                }
+            }).build();
 }

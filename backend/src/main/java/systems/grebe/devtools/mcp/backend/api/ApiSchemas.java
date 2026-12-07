@@ -30,7 +30,8 @@ public final class ApiSchemas {
                     0, List.of("schema.graphqls", "graph.graphqls"),
                     1, List.of("schema.graphqls", "graph.graphqls"),
                     2, List.of("schema.graphqls", "graph.graphqls"),
-                    3, List.of("schema.graphqls", "graph.graphqls"))));
+                    3, List.of("schema.graphqls", "graph.graphqls"),
+                    4, List.of("schema.graphqls", "graph.graphqls"))));
 
     private ApiSchemas() {
     }
