@@ -27,9 +27,11 @@ public final class ApiVersions {
      *   <li>Zugangsdaten per OAuth 2.0 / OpenID Connect: {@code Credential.auth} usw., Mutation
      *       {@code refreshCredential}</li>
      *   <li>OAuth-Angaben von Hand: {@code Credential.options}</li>
+     *   <li>{@code Settings.revision} als {@code Long} (Skalar {@code Long}); ältere Versionen bekommen sie in
+     *       Sekunden als {@code Int}</li>
      * </ol>
      */
-    public static final int CURRENT = 3;
+    public static final int CURRENT = 4;
     /** Angebotene Versionen ({@link Info}), ohne Anmeldung. */
     public static final String VERSIONS_PATH = "/api/versions";
     /** Version der Pfade ohne Versionsnummer ({@code /graphql}, {@code /blobs}). */
