@@ -50,6 +50,10 @@ public class ServerInstructions {
             - Auf die Shell nur ausweichen, wenn das Tool fehlt (abgeschaltet oder nicht freigegeben), die Aufgabe \
             nicht abdeckt oder mit einer Fehlermeldung ablehnt, die sich nicht beheben lässt. Sag dem Nutzer dann \
             kurz, warum du die Shell verwendest.
+            - Code finden und lesen: wenn graph_* angeboten wird, IMMER zuerst den Code-Graphen (`graph_files`, \
+            `graph_query`, `graph_find`, Aufrufer per `graph_neighbors`), dann mit `graph_read` nur die nötige \
+            Stelle – statt grep, rg, find, Glob oder ganzer Dateien. Diese erst, wenn der Graph nichts liefert \
+            (z.B. Text in Strings oder Kommentaren), und dann kurz sagen, warum.
             - Meldet ein Tool „nicht freigegeben“, liegt das Ziel außerhalb der Freigaben in der DevTools-App. \
             Nicht still per Shell umgehen, sondern den Nutzer darauf hinweisen – oder, wenn angeboten, mit \
             `permissions_check` prüfen, was fehlt, und es mit `permissions_request` beim Nutzer anfragen.

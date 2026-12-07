@@ -27,6 +27,12 @@ class ServerInstructionsTest {
     }
 
     @Test
+    void graphRuleSurvivesClientTruncation() {
+        // Claude Code kürzt Server-Instructions auf ca. 2 KB – die Graph-Regel muss davor stehen
+        assertThat(ServerInstructions.PREAMBLE.indexOf("graph_read")).isBetween(0, 2000);
+    }
+
+    @Test
     void failingModuleIsSkippedWithoutBreakingTheOthers() {
         ToolModule broken = new StubModule("broken", "Broken", 1, null) {
             @Override
