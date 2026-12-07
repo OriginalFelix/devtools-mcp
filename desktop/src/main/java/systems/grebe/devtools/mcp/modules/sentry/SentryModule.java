@@ -66,7 +66,11 @@ public class SentryModule implements ToolModule {
 
     @Override
     public List<ToolCallback> createTools(ModuleConfig config) {
-        return List.of(ToolCallbacks.from(new SentryTools(() -> client(config), config.require(ORGANIZATION),
+        // Organisation erst beim Aufruf prüfen: Tools werden auch für nicht konfigurierte Module erzeugt (Katalog).
+        return List.of(ToolCallbacks.from(new SentryTools(() -> {
+            config.require(ORGANIZATION);
+            return client(config);
+        }, config.getString(ORGANIZATION, ""),
                 config.getString(DEFAULT_PROJECT, null))));
     }
 

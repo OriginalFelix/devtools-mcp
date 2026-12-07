@@ -149,4 +149,11 @@ class SentryToolsTest {
                 .hasMessageContaining("does not exist");
         assertThat(SentryTools.nextCursor(null)).isNull();
     }
+
+    @Test
+    void toolsEntstehenAuchOhneOrganisationUndMeldenSieErstBeimAufruf() {
+        var callbacks = module.createTools(ModuleConfig.of(module.configSchema(), Map.of()));
+        assertThat(callbacks).isNotEmpty();
+        assertThatThrownBy(() -> callbacks.get(0).call("{}")).hasMessageContaining("Organisation (Slug)");
+    }
 }
