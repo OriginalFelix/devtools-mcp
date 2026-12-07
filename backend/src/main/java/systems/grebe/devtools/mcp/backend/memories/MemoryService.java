@@ -24,10 +24,14 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -52,8 +56,9 @@ import systems.grebe.devtools.mcp.modules.shares.ShareViews;
  * fachliche Fehler kommen als {@link IllegalArgumentException} mit einem Hinweis auf den nächsten Schritt.
  *
  * <p><b>Suche:</b> Der Suchtext wird in Begriffe zerlegt; ein Treffer braucht mindestens einen Begriff in Titel,
- * Inhalt, Tags, Bezug, Projekt oder Skill. Sortiert wird nach Anzahl getroffener Begriffe (Treffer in Titel und Bezug
- * zählen doppelt), dann nach Datum – neueste zuerst. Ohne Suchtext liefert die Suche die neuesten Memories.
+ * Inhalt, Tags, Bezug, Projekt, Skill oder einer angehängten Textdatei. Gewichtet wird mit {@link Bm25} (Titel und
+ * Bezug zählen doppelt); angehängte Textdateien werden dazu in Abschnitte zerlegt, und der beste Abschnitt kommt mit
+ * ins Ergebnis. Bei gleichem Gewicht neueste zuerst. Ohne Suchtext liefert die Suche die neuesten Memories.
  *
  * <p><b>Typ:</b> Memories sind dauerhaft, außer sie werden ausdrücklich als temporär angelegt. Mit
  * {@code temporaryOnly} (Aufrufer ohne Freigabe für dauerhafte Memories) lassen sich nur temporäre ändern und
@@ -213,7 +218,10 @@ public class MemoryService implements MemoryBackend {
         List<String> terms = terms(query);
         if (found.size() == 1 && (!terms.isEmpty() || !filters.isEmpty())
                 && found.getFirst().memory().getContent().length() <= INLINE_MAX) {
-            return "1 Memory" + filters + " – direkt geladen:\n\n" + render(found.getFirst().memory(), user);
+            Hit hit = found.getFirst();
+            return "1 Memory" + filters + " – direkt geladen:\n\n" + render(hit.memory(), user)
+                    + (hit.passage() == null ? "" : "\n\nPassender Abschnitt aus " + hit.passage().path() + ":\n"
+                    + hit.passage().text());
         }
         StringBuilder sb = new StringBuilder(found.size() + (found.size() == 1 ? " Memory" : " Memories"))
                 .append(filters).append(" (").append(terms.isEmpty() ? "neueste" : "beste Treffer")
@@ -221,6 +229,10 @@ public class MemoryService implements MemoryBackend {
         for (Hit h : found) {
             Memory m = h.memory();
             sb.append(line(m, user)).append("\n  ").append(snippet(m.getContent(), terms)).append('\n');
+            if (h.passage() != null) {
+                sb.append("  Abschnitt aus ").append(h.passage().path()).append(": ")
+                        .append(h.passage().text().replaceAll("\\s+", " ")).append('\n');
+            }
         }
         return sb.toString().stripTrailing();
     }
@@ -408,7 +420,9 @@ public class MemoryService implements MemoryBackend {
         Instant now = Instant.now();
         Optional<MemoryFile> existing = m.file(p);
         String replaced = existing.map(MemoryFile::getBlob).orElse(null);
-        existing.ifPresentOrElse(f -> f.replace(b, type, now), () -> m.addFile(new MemoryFile(m, p, b, type, now)));
+        String text = extractText(m.getOwner(), b.sha(), type, b.size());
+        existing.ifPresentOrElse(f -> f.replace(b, type, text, now),
+                () -> m.addFile(new MemoryFile(m, p, b, type, text, now)));
         m.touch(now);
         if (replaced != null && !replaced.equals(b.sha())) {
             memories.flush();
@@ -507,8 +521,38 @@ public class MemoryService implements MemoryBackend {
 
     // ------------------------------------------------------------------ Suche
 
-    /** Treffer mit Gewicht (Anzahl getroffener Begriffe, Titel/Bezug doppelt). */
-    record Hit(Memory memory, int score) {
+    /** Treffer mit BM25-Gewicht und ggf. dem besten Abschnitt einer angehängten Datei. */
+    record Hit(Memory memory, double score, Passage passage) {
+    }
+
+    /** Abschnitt einer angehängten Textdatei. */
+    record Passage(String path, String text) {
+    }
+
+    /** Liest angehängte Dateien von vor der Dateisuche einmalig für die Suche ein. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void indexFiles() {
+        List<Object[]> rows = memories.unindexedFiles();
+        for (Object[] row : rows) {
+            MemoryFile f = (MemoryFile) row[0];
+            f.setText(extractText((String) row[1], f.getBlob(), f.getMediaType(), f.getSize()));
+        }
+        if (!rows.isEmpty()) {
+            LOG.info("{} angehängte Datei(en) von Memories für die Suche eingelesen", rows.size());
+        }
+    }
+
+    /** Text einer angehängten Datei für die Suche; leer bei Binärdateien, zu großen oder unlesbaren Dateien. */
+    private String extractText(String owner, String blob, String mediaType, long size) {
+        if (!MediaTypes.textual(mediaType) || size > VIEW_MAX) {
+            return "";
+        }
+        try {
+            return new String(Files.readAllBytes(blobs.require(owner, blob)), StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            LOG.warn("Angehängte Datei {} nicht für die Suche lesbar: {}", blob, e.getMessage());
+            return "";
+        }
     }
 
     private List<Hit> find(String user, String query, String project, String skill, String tag,
@@ -544,42 +588,78 @@ public class MemoryService implements MemoryBackend {
                 and.add(cb.greaterThanOrEqualTo(root.get("createdAt"), since));
             }
             if (!terms.isEmpty()) {
-                and.add(cb.or(terms.stream().map(term -> anyField(root, cb, term)).toArray(Predicate[]::new)));
+                and.add(cb.or(terms.stream().map(term -> anyField(root, q, cb, term)).toArray(Predicate[]::new)));
             }
             return cb.and(and.toArray(Predicate[]::new));
         };
         Sort newest = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
         if (terms.isEmpty()) {
-            return memories.findAll(spec, PageRequest.of(0, limit, newest)).stream().map(m -> new Hit(m, 0)).toList();
+            return memories.findAll(spec, PageRequest.of(0, limit, newest)).stream()
+                    .map(m -> new Hit(m, 0, null)).toList();
         }
-        return memories.findAll(spec, PageRequest.of(0, CANDIDATES, newest)).stream()
-                .map(m -> new Hit(m, score(m, terms)))
-                .sorted(Comparator.comparingInt(Hit::score).reversed()
+        return rank(memories.findAll(spec, PageRequest.of(0, CANDIDATES, newest)).getContent(), terms).stream()
+                .sorted(Comparator.comparingDouble(Hit::score).reversed()
                         .thenComparing(h -> h.memory().getCreatedAt(), Comparator.reverseOrder()))
                 .limit(limit).toList();
     }
 
-    private static Predicate anyField(Root<Memory> root, CriteriaBuilder cb, String term) {
-        String pattern = "%" + term + "%";
-        return cb.or(List.of("title", "content", "tags", "reference", "project", "skill").stream()
-                .map(f -> cb.like(cb.lower(root.<String>get(f)), pattern)).toArray(Predicate[]::new));
-    }
-
-    static int score(Memory m, List<String> terms) {
-        int score = 0;
-        for (String term : terms) {
-            if (contains(m.getTitle(), term) || contains(m.getReference(), term)) {
-                score += 2;
-            } else if (contains(m.getContent(), term) || contains(m.getTags(), term)
-                    || contains(m.getProject(), term) || contains(m.getSkill(), term)) {
-                score += 1;
+    /**
+     * BM25 über die Memories (Titel und Bezug doppelt) und die Abschnitte ihrer angehängten Textdateien; Gewicht einer
+     * Memory = eigenes Gewicht + bester Abschnitt.
+     */
+    // shortcut: Abschnitte und Wortlisten werden je Suche aus bis zu CANDIDATES Memories neu berechnet; wird die Suche
+    // spürbar langsam, die Abschnitte beim Anhängen in einer eigenen Tabelle ablegen.
+    static List<Hit> rank(List<Memory> candidates, List<String> terms) {
+        List<List<String>> docs = new ArrayList<>();
+        List<Integer> memoryOf = new ArrayList<>();
+        List<Passage> passages = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            Memory m = candidates.get(i);
+            List<String> own = new ArrayList<>();
+            for (String field : new String[] {m.getTitle(), m.getTitle(), m.getReference(), m.getReference(),
+                    m.getContent(), m.getTags(), m.getProject(), m.getSkill()}) {
+                own.addAll(Bm25.tokens(field));
+            }
+            docs.add(own);
+            memoryOf.add(i);
+            passages.add(null);
+            for (MemoryFile f : m.getFiles()) {
+                for (String chunk : Bm25.chunks(f.getText())) {
+                    docs.add(Bm25.tokens(chunk));
+                    memoryOf.add(i);
+                    passages.add(new Passage(f.getPath(), chunk));
+                }
             }
         }
-        return score;
+        double[] scores = Bm25.scores(docs, terms);
+        double[] own = new double[candidates.size()];
+        double[] best = new double[candidates.size()];
+        Passage[] bestPassage = new Passage[candidates.size()];
+        for (int d = 0; d < docs.size(); d++) {
+            int i = memoryOf.get(d);
+            if (passages.get(d) == null) {
+                own[i] = scores[d];
+            } else if (scores[d] > best[i]) {
+                best[i] = scores[d];
+                bestPassage[i] = passages.get(d);
+            }
+        }
+        List<Hit> hits = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            hits.add(new Hit(candidates.get(i), own[i] + best[i], bestPassage[i]));
+        }
+        return hits;
     }
 
-    private static boolean contains(String text, String term) {
-        return text != null && text.toLowerCase(Locale.ROOT).contains(term);
+    private static Predicate anyField(Root<Memory> root, CriteriaQuery<?> q, CriteriaBuilder cb, String term) {
+        String pattern = "%" + term + "%";
+        Subquery<Long> inFile = q.subquery(Long.class);
+        Root<MemoryFile> f = inFile.from(MemoryFile.class);
+        inFile.select(f.get("id")).where(cb.equal(f.get("memory"), root),
+                cb.like(cb.lower(f.<String>get("text")), pattern));
+        return cb.or(cb.or(List.of("title", "content", "tags", "reference", "project", "skill").stream()
+                .map(field -> cb.like(cb.lower(root.<String>get(field)), pattern)).toArray(Predicate[]::new)),
+                cb.exists(inFile));
     }
 
     /** Suchbegriffe: klein, ohne Duplikate, höchstens {@value #MAX_TERMS}. */

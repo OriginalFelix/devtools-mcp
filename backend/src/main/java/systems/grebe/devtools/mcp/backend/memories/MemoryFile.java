@@ -48,21 +48,34 @@ public class MemoryFile {
     @Column(nullable = false)
     private Instant updatedAt;
 
+    /** Text des Inhalts für die Suche; leer bei Binärdateien und zu großen Dateien, {@code null} = noch nicht gelesen. */
+    @Column(name = "search_text", length = MemoryService.VIEW_MAX)
+    private String text;
+
     protected MemoryFile() {
         // JPA
     }
 
-    MemoryFile(Memory memory, String path, BlobStore.Blob blob, String mediaType, Instant now) {
+    MemoryFile(Memory memory, String path, BlobStore.Blob blob, String mediaType, String text, Instant now) {
         this.memory = memory;
         this.path = path;
-        replace(blob, mediaType, now);
+        replace(blob, mediaType, text, now);
     }
 
-    void replace(BlobStore.Blob blob, String mediaType, Instant now) {
+    void replace(BlobStore.Blob blob, String mediaType, String text, Instant now) {
         this.blob = blob.sha();
         this.size = blob.size();
         this.mediaType = mediaType;
+        this.text = text;
         this.updatedAt = now;
+    }
+
+    String getText() {
+        return text;
+    }
+
+    void setText(String text) {
+        this.text = text;
     }
 
     public String getPath() {

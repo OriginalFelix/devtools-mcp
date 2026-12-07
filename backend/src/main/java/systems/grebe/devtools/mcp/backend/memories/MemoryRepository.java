@@ -30,6 +30,10 @@ public interface MemoryRepository extends JpaRepository<Memory, Long>, JpaSpecif
     @Query("select distinct f.memory.owner from MemoryFile f where f.blob = :blob and f.memory.id in :ids")
     List<String> ownersOfBlob(@Param("ids") List<Long> ids, @Param("blob") String blob);
 
+    /** Angehängte Dateien samt Eigentümer, deren Text noch nicht für die Suche eingelesen ist. */
+    @Query("select f, f.memory.owner from MemoryFile f where f.text is null")
+    List<Object[]> unindexedFiles();
+
     /** Alle verwendeten Inhalte der Dateiablage als Paare (Eigentümer, SHA-256). */
     @Query("select f.memory.owner, f.blob from MemoryFile f")
     List<Object[]> fileReferences();

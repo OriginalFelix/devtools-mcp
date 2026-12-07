@@ -34,7 +34,8 @@ public class MemoryReadTools {
 
     @Tool(name = "search", description = "VOR einer Aufgabe: frühere Aktionen des Nutzers suchen. Durchsucht die "
             + "Memories (was bei früheren Aufgaben getan, entschieden, herausgefunden wurde) nach Ticket-Key oder "
-            + "Stichworten; genau ein Treffer kommt direkt vollständig, sonst memories_view(id). Mit skill=<name> "
+            + "Stichworten – auch in angehängten Textdateien (Logs, Notizen, Exporte), deren passender Abschnitt "
+            + "mitkommt; genau ein Treffer kommt direkt vollständig, sonst memories_view(id). Mit skill=<name> "
             + "frühere Durchläufe eines Skills. Nennt ggf. auch passende Skills." + ShellHints.MEMORIES)
     public String search(
             @ToolParam(required = false, description = "Ticket-Key oder Stichworte, z.B. 'ABC-123'") String query,
