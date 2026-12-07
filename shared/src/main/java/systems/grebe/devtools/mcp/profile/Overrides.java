@@ -20,6 +20,19 @@ public record Overrides(Boolean enabled, Map<String, Boolean> tools, Map<String,
     public static final String TOOL_PREFIX = "@tool:";
     /** Sperre aller Tool-Schalter eines Moduls. */
     public static final String TOOLS = "@tools";
+    /**
+     * Vom Nutzer freigegebener Hinweis für das LLM (feedback_hint): {@code @hint} ergänzt die Instructions des Moduls,
+     * {@code @hint:<tool>} die Beschreibung eines Tools. Zugleich die Sperre aller Hinweise eines Moduls.
+     */
+    public static final String HINT = "@hint";
+
+    public static String hintKey(String tool) {
+        return HINT + ":" + tool;
+    }
+
+    public static boolean isHint(String key) {
+        return key.equals(HINT) || key.startsWith(HINT + ":");
+    }
 
     public Overrides {
         tools = tools == null ? Map.of() : Map.copyOf(tools);

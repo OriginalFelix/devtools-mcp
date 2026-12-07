@@ -218,6 +218,11 @@ public class ProfileService {
                 on.toString(), false)));
         o.values().forEach((k, v) -> {
             ConfigField f = fields.get(k);
+            if (f == null && Overrides.isHint(k)) {
+                requireUnlocked(locks, Overrides.HINT, "Hinweise für das LLM");
+                rows.add(new ProfileRepository.OverrideRow(k, v, false));
+                return;
+            }
             if (f == null) {
                 throw new IllegalArgumentException("Unbekanntes Feld " + k + " in " + module.id());
             }
@@ -307,7 +312,9 @@ public class ProfileService {
                 tools.putAll(o.tools());
             }
             for (var e : o.values().entrySet()) {
-                if ((schema == null || schema.contains(e.getKey())) && (global || !locks.contains(e.getKey()))) {
+                boolean hint = Overrides.isHint(e.getKey());
+                String lock = hint ? Overrides.HINT : e.getKey();
+                if ((schema == null || schema.contains(e.getKey()) || hint) && (global || !locks.contains(lock))) {
                     values.put(e.getKey(), e.getValue());
                 }
             }

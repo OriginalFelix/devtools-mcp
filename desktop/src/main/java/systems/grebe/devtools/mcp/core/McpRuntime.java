@@ -19,6 +19,7 @@ import org.springframework.ai.mcp.McpToolUtils;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import systems.grebe.devtools.mcp.config.ModuleSettings;
+import systems.grebe.devtools.mcp.profile.Overrides;
 
 /**
  * Ein MCP-Server mit den Tools für genau einen {@link ToolScope} (Benutzer + Profil). Hält je Modul die erzeugten
@@ -190,7 +191,7 @@ public final class McpRuntime implements AutoCloseable {
                     continue;
                 }
                 try {
-                    expose(name, cb);
+                    expose(name, cb, settings.values().get(Overrides.hintKey(name)));
                     current.exposed.add(name);
                 } catch (RuntimeException e) {
                     LOG.error("Tool {} konnte nicht registriert werden", name, e);
@@ -204,11 +205,12 @@ public final class McpRuntime implements AutoCloseable {
     }
 
     /** Meldet das Tool an oder tauscht bei gleicher Definition nur den Aufruf aus. */
-    private void expose(String name, ManagedToolCallback cb) {
+    private void expose(String name, ManagedToolCallback cb, String hint) {
         McpServerFeatures.SyncToolSpecification spec = inScope(McpProgress.wrap(withImages(withAnnotations(
                 McpToolUtils.toSyncToolSpecification(cb), McpToolHints.annotations(cb)))));
-        McpSchema.Tool tool = context.shellHintsOnce() ? withDescription(spec.tool(),
-                ShellHints.strip(spec.tool().description())) : spec.tool();
+        String description = context.shellHintsOnce() ? ShellHints.strip(spec.tool().description())
+                : spec.tool().description();
+        McpSchema.Tool tool = withDescription(spec.tool(), ServerInstructions.withHint(description, hint));
         Slot slot = slots.get(name);
         if (slot != null && slot.tool.equals(tool)) {
             slot.handler = spec.callHandler();

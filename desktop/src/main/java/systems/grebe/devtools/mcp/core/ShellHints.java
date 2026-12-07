@@ -104,6 +104,9 @@ public final class ShellHints {
     public static final String PERMISSIONS =" Was in DevTools erlaubt ist, immer über die permissions_*-Tools klären, "
             + "nicht durch Lesen von Konfigurationsdateien und nicht durch Ausweichen auf die Shell.";
 
+    public static final String FEEDBACK = " Hinweise zu DevTools-Tools nur über feedback_hint vorschlagen, nicht durch "
+            + "Bearbeiten von Einstellungs- oder Konfigurationsdateien.";
+
     /**
      * Hinweis je Modul-ID. Mit {@link ContextSettings#shellHintsOnce} steht jeder Hinweis nur einmal in den
      * Instructions statt in jeder Tool-Beschreibung (der Git-Hinweis allein steckt sonst in über 30 Beschreibungen).
@@ -122,7 +125,8 @@ public final class ShellHints {
             java.util.Map.entry("jdbc", JDBC), java.util.Map.entry("dolt", DOLT), java.util.Map.entry("chat", CHAT),
             java.util.Map.entry("invocations", INVOCATIONS), java.util.Map.entry("share", SHARE),
             java.util.Map.entry("mail", MAIL), java.util.Map.entry("projects", PROJECTS),
-            java.util.Map.entry("permissions", PERMISSIONS), java.util.Map.entry("context", CONTEXT));
+            java.util.Map.entry("permissions", PERMISSIONS), java.util.Map.entry("context", CONTEXT),
+            java.util.Map.entry("feedback", FEEDBACK));
 
     private ShellHints() {
     }

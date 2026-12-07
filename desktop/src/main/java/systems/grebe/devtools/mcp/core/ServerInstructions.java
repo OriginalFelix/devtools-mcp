@@ -78,6 +78,7 @@ public class ServerInstructions {
     private final Supplier<List<ToolModule>> pluginModules;
     private final Supplier<ContextSettings> context;
     private volatile Supplier<ContextSettings> live;
+    private volatile java.util.function.Function<String, String> hints = id -> null;
     private final String base;
 
     public ServerInstructions(List<ToolModule> modules, String base) {
@@ -172,7 +173,7 @@ public class ServerInstructions {
                     + "liefert `context_guide(module=<id>)` – vor der ersten Nutzung eines Moduls mit eigenen Abläufen "
                     + "lesen.");
             for (ToolModule m : all()) {
-                String brief = brief(m);
+                String brief = withHint(brief(m), hint(m));
                 String hint = ctx.shellHintsOnce() ? ShellHints.forModule(m.id()) : null;
                 if (brief == null && hint == null) {
                     continue;
@@ -185,7 +186,7 @@ public class ServerInstructions {
             return sb.toString();
         }
         for (ToolModule m : all()) {
-            String text = text(m);
+            String text = withHint(text(m), hint(m));
             String hint = ctx.shellHintsOnce() ? ShellHints.forModule(m.id()) : null;
             if (!blank(text) || hint != null) {
                 sb.append("\n\n").append(heading(m)).append('\n').append(blank(text) ? "" : text.strip());
@@ -200,7 +201,7 @@ public class ServerInstructions {
     /** Ausführliche Hinweise eines Moduls (für {@code context_guide}), leer wenn es das Modul nicht gibt. */
     public java.util.Optional<String> guide(String moduleId) {
         return all().stream().filter(m -> m.id().equals(moduleId)).findFirst().map(m -> {
-            String text = text(m);
+            String text = withHint(text(m), hint(m));
             String hint = ShellHints.forModule(m.id());
             StringBuilder sb = new StringBuilder(heading(m)).append('\n');
             sb.append(blank(text) ? m.description() : text.strip());
@@ -222,6 +223,29 @@ public class ServerInstructions {
      */
     public void useContext(Supplier<ContextSettings> effective) {
         this.live = effective;
+    }
+
+    /** Vom Nutzer freigegebene Hinweise je Modul ({@code @hint}, siehe feedback_hint) – ab Start der Registry. */
+    public void useHints(java.util.function.Function<String, String> moduleHint) {
+        this.hints = moduleHint;
+    }
+
+    /** Hängt einen freigegebenen Hinweis an einen Modul- oder Tool-Text an; ohne Hinweis bleibt der Text, wie er ist. */
+    public static String withHint(String text, String hint) {
+        if (blank(hint)) {
+            return text;
+        }
+        String h = "Hinweis des Nutzers: " + hint.strip();
+        return blank(text) ? h : text.strip() + "\n" + h;
+    }
+
+    private String hint(ToolModule m) {
+        try {
+            return hints.apply(m.id());
+        } catch (RuntimeException e) {
+            LOG.warn("Hinweis des Moduls {} nicht lesbar", m.id(), e);
+            return null;
+        }
     }
 
     private ContextSettings settings() {

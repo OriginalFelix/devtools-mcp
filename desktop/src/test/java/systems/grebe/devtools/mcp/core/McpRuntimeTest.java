@@ -112,6 +112,19 @@ class McpRuntimeTest {
     }
 
     @Test
+    void approvedHintIsAppendedToToolDescription() {
+        runtime.rebuild(DEMO, ON, List.of());
+        runtime.rebuild(DEMO, new ModuleSettings(true, Set.of(), Map.of("@hint:git_log", "Immer mit -n 20.")), List.of());
+
+        ArgumentCaptor<McpServerFeatures.SyncToolSpecification> added =
+                ArgumentCaptor.forClass(McpServerFeatures.SyncToolSpecification.class);
+        verify(server, times(3)).addTool(added.capture());
+        verify(server, times(1)).removeTool("git_log");
+        assertThat(added.getAllValues().getLast().tool().description())
+                .isEqualTo("Historie.\nHinweis des Nutzers: Immer mit -n 20.");
+    }
+
+    @Test
     void changedSettingsReplaceOnlyChangedTools() {
         runtime.rebuild(DEMO, ON, List.of());
         runtime.setContext(ContextSettings.of(true, ModuleConfig.of(List.of(), Map.of(ContextSettings.SHELL_HINTS_ONCE, "true"))));
