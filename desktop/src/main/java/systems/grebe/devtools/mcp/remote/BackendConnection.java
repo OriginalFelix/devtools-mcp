@@ -69,6 +69,7 @@ import systems.grebe.devtools.mcp.core.FieldType;
 import systems.grebe.devtools.mcp.core.ToolModule;
 import systems.grebe.devtools.mcp.core.ToolRegistry;
 import systems.grebe.devtools.mcp.core.ToolScope;
+import systems.grebe.devtools.mcp.profile.Overrides;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -910,6 +911,9 @@ public class BackendConnection {
         // Auswahlwerte (z.B. storage=neo4j) wären ungültig – beides fällt beim Speichern weg, es gilt die Vorgabe
         values.entrySet().removeIf(e -> {
             ConfigField f = fields.get(e.getKey());
+            if (Overrides.isHint(e.getKey())) {
+                return false;
+            }
             return f == null || f.type() == FieldType.ENUM && !f.options().isEmpty() && !e.getValue().isEmpty()
                     && !f.options().contains(e.getValue());
         });
@@ -917,10 +921,13 @@ public class BackendConnection {
         Set<String> keys = new LinkedHashSet<>(before.values().keySet());
         keys.addAll(after.values().keySet());
         for (String k : keys) {
-            if (schema.contains(k) && !Objects.equals(blank(before.values().get(k)), blank(after.values().get(k)))) {
+            if ((schema.contains(k) || Overrides.isHint(k))
+                    && !Objects.equals(blank(before.values().get(k)), blank(after.values().get(k)))) {
                 values.put(k, blank(after.values().get(k)));
             }
         }
+        // ein leerer Hinweis heißt „entfernt“ – nicht als leere Überschreibung speichern
+        values.entrySet().removeIf(e -> Overrides.isHint(e.getKey()) && e.getValue().isEmpty());
         saveOverrides("PROFILE", module.id(), enabled, tools, values);
     }
 

@@ -278,9 +278,10 @@ class McpServerIntegrationTest {
                     Map.entry("decompile_", ShellHints.DECOMPILE), Map.entry("pr_", ShellHints.PR),
                     Map.entry("scripts_", ShellHints.SCRIPTS), Map.entry("permissions_", ShellHints.PERMISSIONS),
                     Map.entry("invocations_", ShellHints.INVOCATIONS), Map.entry("share_", ShellHints.SHARE),
-                    Map.entry("context_", ShellHints.CONTEXT));
+                    Map.entry("context_", ShellHints.CONTEXT),
+                    Map.entry("feedback_", ShellHints.FEEDBACK));
             List<McpSchema.Tool> tools = client.listTools().tools();
-            assertThat(tools).hasSize(203); // alle @Tool-Methoden aller Module
+            assertThat(tools).hasSize(204); // alle @Tool-Methoden aller Module
             assertThat(tools).allSatisfy(t -> {
                 String hint = hintByPrefix.entrySet().stream().filter(e -> t.name().startsWith(e.getKey()))
                         .map(Map.Entry::getValue).findFirst().orElse(null);
@@ -867,6 +868,48 @@ class McpServerIntegrationTest {
             });
             registry.updateValues("git", v -> {
                 v.remove("allowSync");
+                return v;
+            });
+        }
+    }
+
+    @Test
+    void feedbackHintTakesEffectOnlyAfterTheUserApproves() {
+        McpSchema.CallToolRequest propose = callRequest("feedback_hint", Map.of("tool", "git_status",
+                "hint", "Bei Worktrees den Pfad des Worktrees als repository angeben.", "reason", "Falsches Repo"));
+        try {
+            // keine Rückfrage möglich: nichts gespeichert
+            assertThat(text(client.callTool(propose))).contains("Keine Rückfrage möglich", "Nichts gespeichert");
+            assertThat(registry.settings("git").values()).doesNotContainKey("@hint:git_status");
+
+            List<String> dialogs = new java.util.concurrent.CopyOnWriteArrayList<>();
+            java.util.concurrent.atomic.AtomicBoolean grant = new java.util.concurrent.atomic.AtomicBoolean();
+            confirmation.setDesktopHandler((title, message) -> {
+                dialogs.add(message);
+                return java.util.concurrent.CompletableFuture.completedFuture(grant.get());
+            });
+            assertThat(text(client.callTool(propose))).contains("Vom Nutzer abgelehnt");
+            assertThat(dialogs.getFirst()).contains("das Tool git_status", "Bisher: (kein Hinweis)",
+                    "Begründung: Falsches Repo");
+            assertThat(registry.settings("git").values()).doesNotContainKey("@hint:git_status");
+
+            grant.set(true);
+            assertThat(text(client.callTool(propose))).contains("Vom Nutzer freigegeben");
+            assertThat(registry.settings("git").values()).containsKey("@hint:git_status");
+            assertThat(client.listTools().tools()).filteredOn(t -> t.name().equals("git_status")).singleElement()
+                    .extracting(McpSchema.Tool::description).asString()
+                    .endsWith("Hinweis des Nutzers: Bei Worktrees den Pfad des Worktrees als repository angeben.");
+            assertThat(text(client.callTool(propose))).contains("Unverändert");
+
+            // zu lang: abgelehnt, ohne zu fragen
+            McpSchema.CallToolResult tooLong = client.callTool(callRequest("feedback_hint",
+                    Map.of("module", "git", "hint", "x".repeat(301), "reason", "zu lang")));
+            assertThat(tooLong.isError()).isTrue();
+            assertThat(dialogs).hasSize(2);
+        } finally {
+            confirmation.setDesktopHandler(null);
+            registry.updateValues("git", v -> {
+                v.remove("@hint:git_status");
                 return v;
             });
         }
