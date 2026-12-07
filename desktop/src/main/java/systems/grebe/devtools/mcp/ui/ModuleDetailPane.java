@@ -24,6 +24,7 @@ import systems.grebe.devtools.mcp.core.ConnectionTestResult;
 import systems.grebe.devtools.mcp.core.ModuleAction;
 import systems.grebe.devtools.mcp.core.ToolModule;
 import systems.grebe.devtools.mcp.core.ToolRegistry;
+import systems.grebe.sqlproxy.app.SqlProxyView;
 
 /** Rechte Seite: Konfiguration und Tool-Auswahl eines Moduls. */
 public class ModuleDetailPane extends ScrollPane {
@@ -108,6 +109,9 @@ public class ModuleDetailPane extends ScrollPane {
             }
             content.getChildren().add(actionsCard);
         }
+        if ("p6spy".equals(module.id())) {
+            content.getChildren().add(sqlProxyCard());
+        }
         if (module.hasTools()) {
             content.getChildren().add(card(toolsTitle, toolsHint, toolBox));
         } else {
@@ -121,6 +125,20 @@ public class ModuleDetailPane extends ScrollPane {
     }
 
     private final VBox formHolder;
+
+    /** Die Oberfläche des sqlproxy (wie in dessen eigener App): Proxys starten, Protokolle live lesen und auswerten. */
+    private static VBox sqlProxyCard() {
+        Label title = new Label("SQL-Proxy & Auswertung");
+        title.getStyleClass().add("section-title");
+        // shortcut: vom LLM per p6spy_proxy_start gestartete Proxys erscheinen hier nicht in der Liste – ihr Protokoll
+        // lässt sich über „Protokoll öffnen…“ ansehen; für eine gemeinsame Liste müsste SqlProxyView sie übernehmen.
+        SqlProxyView view = new SqlProxyView(null);
+        view.getStylesheets().add(Objects.requireNonNull(SqlProxyView.class.getResource("app.css")).toExternalForm());
+        // die Detailseite scrollt – Tabellen brauchen eine feste Höhe
+        view.setPrefHeight(760);
+        view.setMinHeight(560);
+        return card(title, view);
+    }
 
     private static VBox card(Node... children) {
         VBox card = new VBox(10, children);
