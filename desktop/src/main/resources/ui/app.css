@@ -135,7 +135,6 @@
 
 /* Detailbereich */
 .detail-scroll, .detail-scroll > .viewport { -fx-background-color: -color-bg-subtle; }
-.detail { -fx-max-width: 960; }
 .detail-title { -fx-font-family: "Segoe UI Variable Display"; -fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: -color-fg-default; }
 .detail-description { -fx-text-fill: -color-fg-muted; }
 .card {
