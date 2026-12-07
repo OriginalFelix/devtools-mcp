@@ -34,6 +34,8 @@ import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
 import org.kordamp.ikonli.javafx.FontIcon;
 import systems.grebe.devtools.mcp.channel.BridgeJar;
+import systems.grebe.devtools.mcp.cockpit.AgentSession;
+import systems.grebe.devtools.mcp.cockpit.CockpitModule;
 import systems.grebe.devtools.mcp.config.ServerSettings;
 import systems.grebe.devtools.mcp.config.SettingsStore;
 import systems.grebe.devtools.mcp.core.ToolInvocationLog;
@@ -70,6 +72,9 @@ public class MainView extends BorderPane {
     private final TabPane tabs = new TabPane();
     private final VBox nav = new VBox(2);
     private final ToggleGroup navGroup = new ToggleGroup();
+    private final BorderPane workspace = new BorderPane();
+    private VBox sidebar;
+    private CockpitView cockpit;
 
     public MainView(ToolRegistry registry, ToolInvocationLog log, SettingsStore store, String endpoint, Stage stage,
                     List<Tab> extraTabs) {
@@ -88,10 +93,11 @@ public class MainView extends BorderPane {
         tabs.getTabs().add(new Tab("Feedback", new FeedbackView(registry)));
         tabs.getTabs().addAll(extraTabs);
 
-        setLeft(sidebar());
-        BorderPane workspace = new BorderPane(tabs);
+        sidebar = sidebar();
         workspace.setTop(topBar());
         setCenter(workspace);
+        showCockpit(registry.hasModule(CockpitModule.ID)
+                && CockpitModule.cockpitView(registry.config(CockpitModule.ID)));
 
         registry.addChangeListener(() -> Platform.runLater(this::refresh));
         refresh();
@@ -153,11 +159,52 @@ public class MainView extends BorderPane {
                 BridgeJar.path(store.dir())).showAndWait());
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox box = new HBox(10, pageTitle, spacer, toolCount, authBadge, endpointPill, connect);
+        HBox box = new HBox(10, pageTitle, spacer, viewSwitch(), toolCount, authBadge, endpointPill, connect);
         box.setAlignment(Pos.CENTER_LEFT);
         box.setPadding(new Insets(10, 20, 10, 24));
         box.getStyleClass().add("header");
         return box;
+    }
+
+    /** Umschalter zwischen klassischem MCP-Modus und Agent-Cockpit; die Wahl bleibt im Modul „Agent-Cockpit“. */
+    private HBox viewSwitch() {
+        ToggleGroup group = new ToggleGroup();
+        ToggleButton mcp = new ToggleButton("MCP", new FontIcon("fth-grid"));
+        ToggleButton agents = new ToggleButton("Cockpit", new FontIcon("fth-cpu"));
+        mcp.setTooltip(new Tooltip("Klassischer MCP-Modus: Module, Tools, Aufrufe"));
+        agents.setTooltip(new Tooltip("Agent-Cockpit: Agenten über ACP steuern, Stage View"));
+        mcp.setToggleGroup(group);
+        agents.setToggleGroup(group);
+        boolean cockpitOn = registry.hasModule(CockpitModule.ID)
+                && CockpitModule.cockpitView(registry.config(CockpitModule.ID));
+        group.selectToggle(cockpitOn ? agents : mcp);
+        group.selectedToggleProperty().addListener((o, was, now) -> {
+            if (now == null) { // immer genau eine Ansicht
+                group.selectToggle(was);
+                return;
+            }
+            boolean on = now == agents;
+            showCockpit(on);
+            registry.updateValues(CockpitModule.ID, v -> {
+                Map<String, String> copy = new HashMap<>(v);
+                copy.put(CockpitModule.VIEW, on ? CockpitModule.VIEW_COCKPIT : CockpitModule.VIEW_MCP);
+                return copy;
+            });
+        });
+        HBox box = new HBox(mcp, agents);
+        box.getStyleClass().add("view-switch");
+        return box;
+    }
+
+    private void showCockpit(boolean on) {
+        if (on && cockpit == null) { // Sessions bleiben beim Zurückschalten erhalten
+            cockpit = new CockpitView(() -> registry.config(CockpitModule.ID), new AgentSession.DevtoolsMcp(endpoint,
+                    store.server().authToken(), ClientConfigDialog.javaCommand(), BridgeJar.path(store.dir())), stage);
+        }
+        setLeft(on ? null : sidebar);
+        workspace.setCenter(on ? cockpit : tabs);
+        pageTitle.setText(on ? "Agent-Cockpit" : tabs.getSelectionModel().getSelectedItem() == null ? ""
+                : tabs.getSelectionModel().getSelectedItem().getText());
     }
 
     /** Navigation aus den Tabs neu aufbauen (Tabs kommen und gehen, z.B. „Benutzer“ je nach Recht). */

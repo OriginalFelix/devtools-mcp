@@ -347,3 +347,24 @@
     -fx-border-color: transparent transparent transparent -color-border-muted;
 }
 .completion-doc { -fx-padding: 8 10 8 10; -fx-text-fill: -color-fg-default; -fx-font-size: 12px; }
+
+/* Agent-Cockpit */
+.view-switch { -fx-spacing: 0; }
+.view-switch .toggle-button { -fx-padding: 4 12 4 12; }
+.cockpit-sessions { -fx-background-color: -color-bg-subtle; -fx-border-color: transparent -color-border-muted transparent transparent; }
+.transcript-user { -fx-font-weight: bold; }
+.transcript-thought { -fx-text-fill: -color-fg-subtle; -fx-font-style: italic; }
+.transcript-tool { -fx-text-fill: -color-accent-fg; }
+.transcript-info { -fx-text-fill: -color-fg-subtle; -fx-font-size: 12px; }
+.stage-grid { -fx-hgap: 3; -fx-vgap: 3; -fx-padding: 12; }
+.stage-head { -fx-font-weight: bold; -fx-alignment: center; -fx-padding: 8; -fx-background-color: -color-bg-subtle; }
+.stage-avg { -fx-alignment: center; -fx-padding: 4; -fx-background-color: -color-bg-subtle; -fx-text-fill: -color-fg-muted; }
+.stage-run { -fx-padding: 6; -fx-font-size: 12px; }
+.stage-cell { -fx-alignment: center; -fx-padding: 10 6 10 6; -fx-background-radius: 2; -fx-border-radius: 2; -fx-border-width: 1; }
+.stage-cell.done { -fx-background-color: -color-success-subtle; -fx-border-color: -color-success-muted; }
+.stage-cell.failed { -fx-background-color: -color-danger-subtle; -fx-border-color: -color-danger-emphasis; -fx-text-fill: -color-danger-fg; -fx-font-weight: bold; }
+.stage-cell.running { -fx-background-color: -color-accent-emphasis; -fx-text-fill: -color-fg-emphasis; }
+.stage-cell.cancelled { -fx-background-color: -color-warning-subtle; -fx-border-color: -color-warning-muted; }
+.stage-cell.empty { -fx-border-color: transparent; }
+.stage-run.failed { -fx-background-color: -color-danger-subtle; }
+.transcript-failed { -fx-text-fill: -color-danger-fg; }
