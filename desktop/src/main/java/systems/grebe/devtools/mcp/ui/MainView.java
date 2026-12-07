@@ -39,6 +39,7 @@ import systems.grebe.devtools.mcp.config.SettingsStore;
 import systems.grebe.devtools.mcp.core.ToolInvocationLog;
 import systems.grebe.devtools.mcp.core.ToolModule;
 import systems.grebe.devtools.mcp.core.ToolRegistry;
+import systems.grebe.devtools.mcp.modules.feedback.FeedbackModule;
 import systems.grebe.devtools.mcp.modules.scripts.ScriptToolModule;
 import systems.grebe.devtools.mcp.plugin.PluginToolModule;
 
@@ -51,7 +52,7 @@ public class MainView extends BorderPane {
     /** Icon je Bereich (Feather); unbekannte Bereiche bekommen einen Punkt. */
     private static final Map<String, String> ICONS = Map.of("Module", "fth-grid", "Aufrufe", "fth-activity",
             "Skills", "fth-zap", "Memories", "fth-bookmark", "Skripte", "fth-code", "Artefakte", "fth-archive",
-            "Plugins", "fth-package", "Backend", "fth-server", "Benutzer", "fth-users");
+            "Plugins", "fth-package", "Backend", "fth-server", "Benutzer", "fth-users", "Feedback", "fth-message-square");
 
     private final ToolRegistry registry;
     private final SettingsStore store;
@@ -84,6 +85,7 @@ public class MainView extends BorderPane {
         tabs.getSelectionModel().selectedItemProperty().addListener((o, was, now) -> selectNav(now));
         tabs.getTabs().add(new Tab("Module", modulesPane()));
         tabs.getTabs().add(new Tab("Aufrufe", new InvocationLogView(log)));
+        tabs.getTabs().add(new Tab("Feedback", new FeedbackView(registry)));
         tabs.getTabs().addAll(extraTabs);
 
         setLeft(sidebar());
@@ -231,7 +233,8 @@ public class MainView extends BorderPane {
      * entfernter Module verwerfen (sie halten das Modul und damit den ClassLoader des Plugins fest).
      */
     private void syncModules() {
-        List<ToolModule> current = registry.modules();
+        // Feedback hat eine eigene Seite (FeedbackView)
+        List<ToolModule> current = registry.modules().stream().filter(m -> !m.id().equals(FeedbackModule.ID)).toList();
         if (current.equals(allModules)) {
             return;
         }
