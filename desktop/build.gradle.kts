@@ -165,4 +165,5 @@ tasks.test {
 
 tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
     jvmArgs("--enable-native-access=ALL-UNNAMED", "--add-modules", "jdk.incubator.vector")
+    maxHeapSize = "640m" // wie DevToolsMcpApplication.MAX_HEAP beim Start per java -jar
 }

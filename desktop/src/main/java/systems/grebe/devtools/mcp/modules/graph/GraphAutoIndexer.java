@@ -31,9 +31,8 @@ import systems.grebe.devtools.mcp.core.ToolRegistry;
  * Branch, seinen Commit und die lokalen Branches (alle paar Sekunden, egal ob der Commit aus DevTools, der IDE oder der
  * Shell kommt) und
  * <ul>
- *   <li>baut bei einem neuen Commit oder Branch-Wechsel den Graphen des ausgecheckten Branches – inkrementell
- *       ({@link GraphService#build}: nur geänderte Dateien lesen, nur den Unterschied speichern; ein Branch mit gleichem
- *       Stand wie ein gespeicherter übernimmt dessen Graphen),</li>
+ *   <li>baut bei einem neuen Commit oder Branch-Wechsel den Graphen des ausgecheckten Branches
+ *       ({@link GraphService#build}: nur den Unterschied speichern; ein Branch mit gleichem Stand wie ein gespeicherter übernimmt dessen Graphen),</li>
  *   <li>lässt einen neuen, nicht ausgecheckten Branch auf dem ausgecheckten Commit den vorhandenen Graphen übernehmen
  *       ({@link GraphService#adopt}).</li>
  * </ul>

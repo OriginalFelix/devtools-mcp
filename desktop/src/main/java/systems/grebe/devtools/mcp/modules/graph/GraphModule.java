@@ -169,8 +169,7 @@ public class GraphModule implements ToolModule {
                                 + "JARs im Projekt und ausdrücklich angegebene gehen vor, das JDK ist immer dabei."),
                 ConfigField.of(AUTO_INDEX, "Automatisch indizieren", FieldType.BOOLEAN).withDefault("true")
                         .withHelp("Bei jedem Commit, Branch-Wechsel und neuen Branch den Graphen des Projekts im "
-                                + "Hintergrund aktualisieren – inkrementell: nur geänderte Dateien werden gelesen und nur "
-                                + "der Unterschied gespeichert; ein neuer Branch mit gleichem Stand übernimmt den Graphen. "
+                                + "Hintergrund aktualisieren – gespeichert wird nur der Unterschied; ein neuer Branch mit gleichem Stand übernimmt den Graphen. "
                                 + "Nur bei eingeschaltetem Modul."));
     }
 

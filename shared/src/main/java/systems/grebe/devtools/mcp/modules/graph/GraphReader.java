@@ -31,6 +31,16 @@ public interface GraphReader {
         return null;
     }
 
+    /**
+     * Knoten in {@link GraphDelta#NODE_ORDER} nach {@code after} (ausschließlich, {@code null} = von vorn), höchstens
+     * {@code limit} – zum seitenweisen Lesen des ganzen Graphen.
+     *
+     * @return {@code null}, wenn die Ablage das nicht kann
+     */
+    default List<Node> nodesAfter(String after, int limit) {
+        return null;
+    }
+
     /** Knoten mit genau dieser ID oder {@code null}. */
     Node node(String id);
 

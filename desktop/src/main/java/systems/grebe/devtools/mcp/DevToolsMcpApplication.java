@@ -1,5 +1,9 @@
 package systems.grebe.devtools.mcp;
 
+import java.io.File;
+import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,6 +71,12 @@ public class DevToolsMcpApplication {
      */
     private static final Logger FX_PLATFORM_LOG = Logger.getLogger("com.sun.javafx.application.PlatformImpl");
 
+    /** Seitencache der eingebetteten ArcadeDB in MB. */
+    static final String ARCADEDB_PAGE_RAM = "arcadedb.maxPageRAM";
+
+    /** Heap-Grenze, wenn beim Start keine angegeben ist – ohne nimmt sich die JVM ¼ des RAMs. */
+    static final String MAX_HEAP = "-Xmx640m";
+
     public static void main(String[] args) {
         if (args.length > 0 && PluginSigner.COMMAND.equals(args[0])) {
             PluginSigner.main(Arrays.copyOfRange(args, 1, args.length));
@@ -76,12 +86,60 @@ public class DevToolsMcpApplication {
             ChannelBridge.main(args);
             return;
         }
+        relaunchWithHeapLimit(args);
+        // ArcadeDB (Code-Graph) hält sonst ¼ des Heaps als Seitencache, bei 6 GB Heap 1,5 GB; der Rest kommt aus dem OS-Cache
+        if (System.getProperty(ARCADEDB_PAGE_RAM) == null) {
+            System.setProperty(ARCADEDB_PAGE_RAM, "128");
+        }
         if (headless(args)) {
             startSpring(args, true);
         } else {
             FX_PLATFORM_LOG.setLevel(Level.SEVERE);
             Application.launch(FxApp.class, args);
         }
+    }
+
+    /**
+     * Per {@code java -jar} ohne eigene Heap-Grenze gestartet: einmal mit {@link #MAX_HEAP} neu starten und mit dessen
+     * Exit-Code enden. Klappt der Start nicht, läuft die App ohne Grenze weiter.
+     */
+    private static void relaunchWithHeapLimit(String[] args) {
+        List<String> cmd = heapLimitCommand(ProcessHandle.current().info().command().orElse(null),
+                System.getProperty("java.class.path"), ManagementFactory.getRuntimeMXBean().getInputArguments(), args);
+        if (cmd == null) {
+            return;
+        }
+        Process child;
+        try {
+            child = new ProcessBuilder(cmd).inheritIO().start();
+        } catch (IOException e) {
+            return;
+        }
+        Runtime.getRuntime().addShutdownHook(new Thread(child::destroy)); // beendet man diesen Prozess, auch die App
+        try {
+            System.exit(child.waitFor());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.exit(1);
+        }
+    }
+
+    /**
+     * Befehl für den Neustart mit {@link #MAX_HEAP}, oder {@code null}: nicht aus einem Jar gestartet (IDE, Tests),
+     * Heap-Grenze schon angegeben oder Debugger angehängt (sein Port ist belegt).
+     */
+    static List<String> heapLimitCommand(String java, String classPath, List<String> jvmArgs, String[] args) {
+        boolean jar = classPath != null && classPath.endsWith(".jar") && !classPath.contains(File.pathSeparator);
+        if (java == null || !jar || jvmArgs.stream().anyMatch(a -> a.startsWith("-Xmx") || a.startsWith("-XX:MaxHeapSize")
+                || a.startsWith("-XX:MaxRAM") || a.startsWith("-agentlib:jdwp"))) {
+            return null;
+        }
+        List<String> cmd = new ArrayList<>(List.of(java, MAX_HEAP));
+        cmd.addAll(jvmArgs);
+        cmd.add("-jar");
+        cmd.add(classPath);
+        cmd.addAll(Arrays.asList(args));
+        return cmd;
     }
 
     static boolean headless(String[] args) {

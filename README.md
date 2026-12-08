@@ -1675,21 +1675,22 @@ Millisekundenbereich, Prüfung „aktuell?“ ~1,5 s. Das Parsen ist seit der Um
 * **Automatisch und inkrementell:** Bei jedem Commit (egal ob aus DevTools, IDE oder Shell), Branch-Wechsel und
   neuen Branch aktualisiert die App den Graphen des Projekts im Hintergrund (`GraphAutoIndexer`, prüft alle 5 s
   HEAD und lokale Branches; `devtools.graph.watch-interval`; Einstellung *Automatisch indizieren*, nur bei
-  eingeschaltetem Modul). Inkrementell heißt:
-  * **Lesen:** Deklarationen und Kanten je Datei bleiben je Projekt im Speicher (nach SHA-256); neu gelesen werden
-    nur geänderte Dateien. Bleiben die Deklarationen aller Dateien gleich (nur Rümpfe, Javadoc, Zeilen), gelten die
-    Kanten der übrigen Dateien weiter, sonst werden sie neu aufgelöst – das Ergebnis ist in jedem Fall dasselbe wie
-    beim kompletten Aufbau.
+  eingeschaltetem Modul). Graphen und Zwischenstände bleiben bewusst nicht im Speicher der App (große Projekte
+  belegten sonst mehrere GB); die eingebettete ArcadeDB hält höchstens 128 MB Seiten im Speicher
+  (`-Darcadedb.maxPageRAM=<MB>` ändert das).
+  * **Lesen:** Ändert sich eine Datei, werden alle Dateien gelesen.
   * **Speichern:** nur der Unterschied zum gespeicherten Stand (`GraphDelta`: Dateien, Knoten, Kanten hinzu/geändert/
-    entfernt) in einer Transaktion, in place – über GraphQL als eine Mutation `updateGraph`. Komplett geschrieben wird
-    nach einem Neustart der App, mit *Komplett neu*, wenn inzwischen ein anderer Stand gespeichert ist oder sich mehr
-    als ein Viertel des Graphen ändert.
+    entfernt) in einer Transaktion, in place. Den alten Stand liest die App dafür seitenweise aus der Datenbank
+    (`GraphReader.nodesAfter`, 5.000 Knoten samt ausgehender Kanten je Seite) und gleicht ihn sortiert ab – auch
+    nach einem Neustart. Komplett geschrieben wird mit *Komplett neu*, wenn sich mehr als ein Viertel des Graphen
+    ändert, bei einer mit anderen Branches geteilten Generation, in der Datei-Ablage und mit Team-Server (dessen
+    GraphQL-API kann noch nicht seitenweise lesen).
   * **Neuer Branch:** Hat ein anderer Branch genau diesen Stand gespeichert, zeigt der neue auf dieselbe Generation
     (`link`) – nichts wird gebaut. Ein neuer, nicht ausgecheckter Branch auf dem ausgecheckten Commit übernimmt so den
     Graphen, wenn das Arbeitsverzeichnis keine Java-Änderungen hat. Geteilte Generationen werden nie in place
     geändert; der erste eigene Aufbau schreibt eine eigene.
-  * Gemessen an diesem Repository (602 Dateien, eingebettet): erster Aufbau 12 s, Commit mit geändertem Rumpf 0,5 s,
-    mit neuer Methode 1,3 s, ohne Änderung 0,07 s.
+  * Gemessen an diesem Repository (602 Dateien, eingebettet), vor dem Umbau auf seitenweises Lesen: erster Aufbau
+    12 s, ohne Änderung 0,07 s.
 * **Abfragen:** `graph_report` (God Nodes, meistaufgerufene Methoden, Communities, überraschende Verbindungen zwischen
   Paketen), `graph_find` (Name, `*`-Platzhalter), `graph_files` (Dateien nach Name, Stichworten, `*`-Muster oder
   Pfad – oder mit `related` über Kanten, z.B. alle Dateien, die einen Typ verwenden – je Datei Länge und passende

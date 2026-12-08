@@ -272,6 +272,14 @@ public class GraphQlGraphProvider implements GraphProvider {
         }
 
         @Override
+        public List<Node> nodesAfter(String after, int limit) {
+            Map<String, Object> vars = new LinkedHashMap<>(); // after darf null sein
+            vars.put("after", after);
+            vars.put("limit", limit);
+            return nodeList("graphNodesAfter", "$after: String, $limit: Int!", vars);
+        }
+
+        @Override
         public Map<String, Node> nodes(Collection<String> ids) {
             Map<String, Node> out = new LinkedHashMap<>();
             if (!ids.isEmpty()) {

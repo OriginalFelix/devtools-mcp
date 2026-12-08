@@ -223,12 +223,12 @@ class DatabaseGraphStorageTest {
     }
 
     @Test
-    void commitsAreIndexedIncrementallyAndNewBranchesTakeOverTheGraph() throws Exception {
+    void commitsAreStoredIncrementallyAndNewBranchesTakeOverTheGraph() throws Exception {
         GraphTools db = tools(GraphModule.STORAGE_DATABASE);
         db.build(null, false);
         String generation = graphId("main");
 
-        // Commit mit geändertem Rumpf: nur diese Datei wird gelesen, gespeichert nur der Unterschied – in place
+        // Commit mit geändertem Rumpf: gespeichert nur der Unterschied zum Stand in der Datenbank – in place
         Path order = project.resolve("src/main/java/com/acme/shop/Order.java");
         String source = Files.readString(order);
         Files.writeString(order, source.replace("    void print(String s) {\n    }",
@@ -236,13 +236,13 @@ class DatabaseGraphStorageTest {
         git.add().addFilepattern(".").call();
         git.commit().setMessage("print zählt").setSign(false).call();
         String built = db.build(null, false);
-        assertThat(built).startsWith("Graph gebaut").contains("Inkrementell: 1 Datei(en) gelesen");
+        assertThat(built).startsWith("Graph gebaut").contains("Inkrementell: 1 Datei(en) geändert");
         assertThat(graphId("main")).isEqualTo(generation);
 
-        // neue Methode (Deklaration geändert): weiter inkrementell gespeichert, Kanten aller Dateien neu aufgelöst
+        // neue Methode (Deklaration geändert): weiter inkrementell, Kanten aller Dateien neu aufgelöst
         Files.writeString(order, Files.readString(order).replace("    void add(int x) {\n    }",
                 "    void add(int x) {\n    }\n\n    void twice() {\n        add(1);\n        add(1);\n    }"));
-        assertThat(db.build(null, false)).contains("Inkrementell: 1 Datei(en) gelesen");
+        assertThat(db.build(null, false)).contains("Inkrementell: 1 Datei(en) geändert");
 
         // Ergebnis wie ein kompletter Neuaufbau (Datei-Ablage baut immer komplett)
         GraphTools file = tools(GraphModule.STORAGE_FILE);
@@ -253,12 +253,11 @@ class DatabaseGraphStorageTest {
         assertThat(db.report(null, 10, null).lines().skip(2).toList())
                 .isEqualTo(file.report(null, 10, null).lines().skip(2).toList());
 
-        // nach einem Neustart der App (kein Zwischenstand): komplett, Ergebnis gleich
-        GraphService.forgetSessions();
+        // neue Datei: ebenfalls inkrementell – der alte Stand kommt aus der Datenbank, nicht aus dem Speicher der App
         GraphToolsTestFixture.writeSource(project, "com/acme/shop/Extra.java",
                 "package com.acme.shop;\nclass Extra { void x() { new Money().twice(); } }\n");
-        assertThat(db.build(null, false)).startsWith("Graph gebaut").doesNotContain("Inkrementell:");
-        assertThat(graphId("main")).isNotEqualTo(generation);
+        assertThat(db.build(null, false)).startsWith("Graph gebaut").contains("Inkrementell: 1 Datei(en) geändert");
+        assertThat(graphId("main")).isEqualTo(generation);
         git.add().addFilepattern(".").call();
         git.commit().setMessage("extra").setSign(false).call();
 
@@ -295,7 +294,7 @@ class DatabaseGraphStorageTest {
         GraphToolsTestFixture.writeSource(project, "com/acme/shop/Extra.java",
                 "package com.acme.shop;\nclass Extra { void x() { new Money().add(3); new Printer(); } }\n");
         commit("extra 2");
-        assertThat(indexer.poll()).singleElement().asString().contains("inkrementell: 1 Datei(en) gelesen");
+        assertThat(indexer.poll()).singleElement().asString().contains("inkrementell: 1 Datei(en) geändert");
 
         // neuer Branch ohne Auschecken (git branch) → übernimmt den Graphen von main
         git.branchCreate().setName("feature/y").call();
