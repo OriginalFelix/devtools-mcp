@@ -1,8 +1,10 @@
 package systems.grebe.devtools.mcp.modules.graph;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,32 +54,62 @@ public record GraphDelta(List<FileEntry> files, List<String> removedFiles, List<
         return e.from() + '\u0000' + e.to() + '\u0000' + e.rel().name();
     }
 
+    /** Ordnung der Knoten für {@link #between(Map, Iterator, Iterator, GraphFile, List, List)}: nach ID. */
+    public static final Comparator<Node> NODE_ORDER = Comparator.comparing(Node::id);
+
+    /** Ordnung der Kanten: nach {@link #edgeKey} (von, nach, Relation). */
+    public static final Comparator<Edge> EDGE_ORDER = Comparator.comparing(Edge::from).thenComparing(Edge::to)
+            .thenComparing(e -> e.rel().name());
+
     /** Änderungen von {@code old} nach {@code next}. */
     public static GraphDelta between(GraphFile old, GraphFile next) {
-        Map<String, FileEntry> oldFiles = new HashMap<>();
-        old.files().forEach(f -> oldFiles.put(f.path(), f));
+        Map<String, String> oldFiles = new HashMap<>();
+        old.files().forEach(f -> oldFiles.put(f.path(), f.sha256()));
+        return between(oldFiles, sorted(old.nodes(), NODE_ORDER).iterator(),
+                sorted(old.edges(), EDGE_ORDER).iterator(), next, sorted(next.nodes(), NODE_ORDER),
+                sorted(next.edges(), EDGE_ORDER));
+    }
+
+    public static <T> List<T> sorted(List<T> list, Comparator<? super T> order) {
+        List<T> out = new ArrayList<>(list);
+        out.sort(order);
+        return out;
+    }
+
+    /**
+     * Änderungen zum alten Stand, der nur gestreamt wird (seitenweise aus der Ablage) – im Speicher ist nur
+     * {@code next}. Dateien vergleicht er über die Prüfsumme (Zeilen und Parse-Fehler folgen aus dem Inhalt).
+     *
+     * @param oldFiles  Pfad → SHA-256 des alten Stands
+     * @param oldNodes  Knoten des alten Stands in {@link #NODE_ORDER}
+     * @param oldEdges  Kanten des alten Stands in {@link #EDGE_ORDER}, erst nach den Knoten gelesen
+     * @param nextNodes Knoten von {@code next} in {@link #NODE_ORDER}
+     * @param nextEdges Kanten von {@code next} in {@link #EDGE_ORDER}
+     */
+    public static GraphDelta between(Map<String, String> oldFiles, Iterator<Node> oldNodes, Iterator<Edge> oldEdges,
+                                     GraphFile next, List<Node> nextNodes, List<Edge> nextEdges) {
         List<FileEntry> files = new ArrayList<>();
         Set<String> nextFiles = new HashSet<>();
         for (FileEntry f : next.files()) {
             nextFiles.add(f.path());
-            if (!f.equals(oldFiles.get(f.path()))) {
+            if (!f.sha256().equals(oldFiles.get(f.path()))) {
                 files.add(f);
             }
         }
-        List<String> removedFiles = old.files().stream().map(FileEntry::path).filter(p -> !nextFiles.contains(p))
-                .toList();
+        List<String> removedFiles = oldFiles.keySet().stream().filter(p -> !nextFiles.contains(p)).sorted().toList();
 
-        Map<String, Node> oldNodes = new HashMap<>();
-        old.nodes().forEach(n -> oldNodes.put(n.id(), n));
-        Set<String> nextNodeIds = new HashSet<>();
         Set<String> recreated = new HashSet<>();
         List<Node> added = new ArrayList<>();
         List<Node> changed = new ArrayList<>();
         List<String> removed = new ArrayList<>();
-        for (Node n : next.nodes()) {
-            nextNodeIds.add(n.id());
-            Node o = oldNodes.get(n.id());
-            if (o == null) {
+        Node o = oldNodes.hasNext() ? oldNodes.next() : null;
+        int i = 0;
+        while (o != null || i < nextNodes.size()) {
+            Node n = i < nextNodes.size() ? nextNodes.get(i) : null;
+            int c = o == null ? 1 : n == null ? -1 : NODE_ORDER.compare(o, n);
+            if (c < 0) {
+                removed.add(o.id());
+            } else if (c > 0) {
                 added.add(n);
             } else if (o.kind() != n.kind()) {
                 removed.add(n.id());
@@ -86,25 +118,36 @@ public record GraphDelta(List<FileEntry> files, List<String> removedFiles, List<
             } else if (!o.equals(n)) {
                 changed.add(n);
             }
-        }
-        old.nodes().stream().map(Node::id).filter(id -> !nextNodeIds.contains(id)).forEach(removed::add);
-
-        Map<String, Edge> oldEdges = new HashMap<>();
-        old.edges().forEach(e -> oldEdges.put(edgeKey(e), e));
-        Set<String> nextEdgeKeys = new HashSet<>();
-        List<Edge> addedEdges = new ArrayList<>();
-        List<Edge> changedEdges = new ArrayList<>();
-        for (Edge e : next.edges()) {
-            String k = edgeKey(e);
-            nextEdgeKeys.add(k);
-            Edge o = oldEdges.get(k);
-            if (o == null || recreated.contains(e.from()) || recreated.contains(e.to())) {
-                addedEdges.add(e); // neu – oder ein Ende wird neu angelegt, dann ist die Kante mit weg
-            } else if (!Objects.equals(o, e)) {
-                changedEdges.add(e);
+            if (c <= 0) {
+                o = oldNodes.hasNext() ? oldNodes.next() : null;
+            }
+            if (c >= 0) {
+                i++;
             }
         }
-        List<Edge> removedEdges = old.edges().stream().filter(e -> !nextEdgeKeys.contains(edgeKey(e))).toList();
+
+        List<Edge> addedEdges = new ArrayList<>();
+        List<Edge> changedEdges = new ArrayList<>();
+        List<Edge> removedEdges = new ArrayList<>();
+        Edge oe = oldEdges.hasNext() ? oldEdges.next() : null;
+        i = 0;
+        while (oe != null || i < nextEdges.size()) {
+            Edge e = i < nextEdges.size() ? nextEdges.get(i) : null;
+            int c = oe == null ? 1 : e == null ? -1 : EDGE_ORDER.compare(oe, e);
+            if (c < 0) {
+                removedEdges.add(oe);
+            } else if (c > 0 || recreated.contains(e.from()) || recreated.contains(e.to())) {
+                addedEdges.add(e); // neu – oder ein Ende wird neu angelegt, dann ist die Kante mit weg
+            } else if (!Objects.equals(oe, e)) {
+                changedEdges.add(e);
+            }
+            if (c <= 0) {
+                oe = oldEdges.hasNext() ? oldEdges.next() : null;
+            }
+            if (c >= 0) {
+                i++;
+            }
+        }
         return new GraphDelta(files, removedFiles, added, changed, removed, addedEdges, changedEdges, removedEdges,
                 Header.of(next));
     }

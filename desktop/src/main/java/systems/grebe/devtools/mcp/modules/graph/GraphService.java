@@ -36,6 +36,7 @@ import systems.grebe.devtools.mcp.modules.graph.GraphProvider.Stored;
  */
 final class GraphService {
 
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(GraphService.class);
     private static final Map<String, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
 
     private final Workspaces projects;
@@ -183,24 +184,17 @@ final class GraphService {
     }
 
     /**
-     * Zwischenstand eines Projekts über Aufbauten hinweg (im Speicher der App): Deklarationen und Kanten je Datei
-     * ({@link GraphBuilder.ParseCache}) und der zuletzt gespeicherte Graph samt Generation – daraus wird beim nächsten
-     * Aufbau nur der Unterschied gespeichert.
+     * Prüfsummen eines Projekts über Aufbauten hinweg. Deklarationen, Kanten und Graphen bleiben bewusst nicht im
+     * Speicher (große Projekte belegten sonst GBs) – der Graph liegt in der Ablage, jeder Aufbau liest alle Dateien.
      */
     static final class Session {
-        final GraphBuilder.ParseCache parse = new GraphBuilder.ParseCache();
         /** Prüfsummen je Datei mit Größe und Änderungszeit – unveränderte Dateien werden nicht neu gelesen. */
         final Map<String, GraphBuilder.Stamp> stamps = new ConcurrentHashMap<>();
-        Key key;
-        String storage;
-        String generation;
-        GraphFile last;
     }
 
     /**
-     * Zwischenstände der zuletzt gebauten Projekte (höchstens {@value #MAX_SESSIONS}). Weich referenziert: wird der
-     * Speicher knapp, räumt der GC sie ab – der nächste Aufbau liest dann alles neu und schreibt komplett (gleiches
-     * Ergebnis, nur langsamer).
+     * Prüfsummen der zuletzt gebauten Projekte (höchstens {@value #MAX_SESSIONS}). Weich referenziert: wird der
+     * Speicher knapp, räumt der GC sie ab – der nächste Aufbau berechnet die Prüfsummen dann neu.
      */
     private static final int MAX_SESSIONS = 4;
     private static final Map<Path, SoftReference<Session>> SESSIONS = new LinkedHashMap<>(8, 0.75f, true) {
@@ -222,13 +216,6 @@ final class GraphService {
         }
     }
 
-    /** Für Tests: Zwischenstände verwerfen (wie nach einem Neustart der App). */
-    static void forgetSessions() {
-        synchronized (SESSIONS) {
-            SESSIONS.clear();
-        }
-    }
-
     BuildResult build(String project, boolean force) {
         return build(project, null, force, ModuleAction.Progress.NONE);
     }
@@ -239,9 +226,9 @@ final class GraphService {
      * Thread-Interrupt bricht ab.
      *
      * <p>Inkrementell: Hat ein anderer Branch des Projekts genau diesen Stand gespeichert (z.B. ein eben angelegter
-     * Branch), wird dessen Graph übernommen. Sonst werden nur geänderte Dateien neu gelesen ({@link Session}), und
-     * gespeichert wird der Unterschied zum zuletzt gespeicherten Stand ({@link GraphProvider#update}) – bei großen
-     * Änderungen, nach einem Neustart der App oder mit {@code force} der ganze Graph.
+     * Branch), wird dessen Graph übernommen. Sonst werden alle Dateien gelesen, gespeichert wird nur der Unterschied
+     * zum gespeicherten Stand ({@link GraphProvider#update}, alter Stand seitenweise aus der Ablage) – komplett, wenn
+     * das nicht geht oder sich zu viel ändert, und mit {@code force}.
      *
      * @param branch nur zur Kontrolle: ist er angegeben, muss er ausgecheckt sein
      */
@@ -329,36 +316,24 @@ final class GraphService {
             }
             // nur lesend freigegeben: vorhandenen Graphen nutzen, nicht neu bauen (Worktree: Freigabe des Projekts)
             Workspaces.requireWritable(GitWorktrees.main(worktrees(), root));
-            if (force) {
-                session.last = null;
-                session.parse.clear(); // komplett neu lesen, den Cache dabei neu füllen
-            }
-            GraphFile data = builder.build(sources, key.project(), progress, session.parse)
+            GraphFile data = builder.build(sources, key.project(), progress)
                     .withBranch(current, git == null ? null : git.commit());
-            int parsed = session.parse.parsedDeclarations;
             sources.clear();
             progress.update("Speichere (" + store.describe() + ") …", 0.95);
             GraphReader reader = null;
             String mode = null;
-            GraphDelta delta = incrementalDelta(store, key, session, data);
+            GraphReader stored = existing == null ? null : store.reader(key);
+            GraphDelta delta = stored == null ? null : incrementalDelta(stored, existing, data);
             if (delta != null) {
-                reader = store.update(key, session.generation, delta);
+                reader = store.update(key, stored.generation(), delta);
                 if (reader != null) {
-                    mode = "inkrementell: " + parsed + " Datei(en) gelesen, " + delta.size()
+                    mode = "inkrementell: " + (changed + added + removed) + " Datei(en) geändert, " + delta.size()
                             + " Änderung(en) gespeichert";
                 }
             }
             if (reader == null) {
                 reader = store.write(key, data);
-                if (parsed < data.files().size()) {
-                    mode = "inkrementell gelesen: " + parsed + " von " + data.files().size() + " Dateien, komplett "
-                            + "gespeichert";
-                }
             }
-            session.key = key;
-            session.storage = store.describe();
-            session.generation = reader.generation();
-            session.last = data;
             List<String> gone = cleanup(store, key, git);
             progress.update("Fertig", 1);
             return new BuildResult(key, reader, true, changed, added, removed, Duration.ofNanos(System.nanoTime() - start),
@@ -388,21 +363,24 @@ final class GraphService {
     }
 
     /**
-     * Unterschied zum zuletzt gespeicherten Stand, wenn er sich lohnt: derselbe Branch, dieselbe Ablage, dort gilt noch
-     * die zuletzt geschriebene Generation, und es ändert sich höchstens ein Viertel des Graphen.
+     * Unterschied zum gespeicherten Stand, seitenweise aus der Ablage gelesen ({@link StoredPages}) – der alte Graph
+     * liegt nie ganz im Speicher. {@code null}, wenn es sich nicht lohnt (mehr als ein Viertel des Graphen ändert sich)
+     * oder die Ablage es nicht kann (Datei-Ablage, Team-Server); dann wird ganz neu geschrieben.
      */
-    private static GraphDelta incrementalDelta(GraphProvider store, Key key, Session session, GraphFile data) {
-        if (session.last == null || session.generation == null || !key.equals(session.key)
-                || !store.describe().equals(session.storage)) {
+    private static GraphDelta incrementalDelta(GraphReader stored, GraphProvider.State existing, GraphFile data) {
+        if (!StoredPages.supported(stored)) {
             return null;
         }
-        GraphReader stored = store.reader(key);
-        if (stored == null || !session.generation.equals(stored.generation())) {
-            return null; // inzwischen anderswo gebaut (z.B. anderer Rechner) – neu schreiben
+        try {
+            GraphDelta delta = GraphDelta.between(existing.fileHashes(), StoredPages.nodes(stored),
+                    StoredPages.edges(stored), data, GraphDelta.sorted(data.nodes(), GraphDelta.NODE_ORDER),
+                    GraphDelta.sorted(data.edges(), GraphDelta.EDGE_ORDER));
+            int limit = Math.max(2_000, (data.nodes().size() + data.edges().size()) / 4);
+            return delta.size() <= limit ? delta : null;
+        } catch (IllegalStateException e) {
+            LOG.warn("Graph wird komplett gespeichert: {}", e.getMessage());
+            return null;
         }
-        GraphDelta delta = GraphDelta.between(session.last, data);
-        int limit = Math.max(2_000, (data.nodes().size() + data.edges().size()) / 4);
-        return delta.size() <= limit ? delta : null;
     }
 
     /**
@@ -639,7 +617,7 @@ final class GraphService {
         String name = key != null ? key.project() : "bibliotheken";
         try (Libraries libs = new Libraries(pinned, libraryPaths, versions, true)) {
             builder.libraries(libs, patterns);
-            GraphFile data = builder.build(sources, name, progress, withProject ? session(root).parse : null);
+            GraphFile data = builder.build(sources, name, progress);
             if (git != null) {
                 data = data.withBranch(git.branch(), git.commit());
             }

@@ -156,6 +156,18 @@ public class GraphGraphQlController {
         return graph(user, graph).nodes(ids).values();
     }
 
+    /** Größte Seite für {@link #graphNodesAfter}. */
+    static final int MAX_PAGE = 10_000;
+
+    @QueryMapping
+    public List<Node> graphNodesAfter(@ContextValue(name = GraphQlAuth.USER, required = false) UserAccount user,
+                                      @Argument String graph, @Argument String after, @Argument int limit) {
+        if (limit < 1 || limit > MAX_PAGE) {
+            throw new IllegalArgumentException("limit muss zwischen 1 und " + MAX_PAGE + " liegen");
+        }
+        return graph(user, graph).nodesAfter(after, limit);
+    }
+
     @QueryMapping
     public List<Edge> graphEdges(@ContextValue(name = GraphQlAuth.USER, required = false) UserAccount user,
                                  @Argument String graph, @Argument List<String> ids, @Argument Direction direction,

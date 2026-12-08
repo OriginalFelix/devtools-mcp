@@ -121,6 +121,15 @@ public final class ArcadeGraphReader implements GraphReader {
     }
 
     @Override
+    public List<Node> nodesAfter(String after, int limit) {
+        // Bereich auf dem Index uid = g|id; '}' folgt auf '|' und begrenzt die Generation
+        List<Node> out = new ArrayList<>();
+        storage.rows("sql", "SELECT FROM CodeNode WHERE uid > :from AND uid < :to ORDER BY uid LIMIT " + limit,
+                Map.of("from", g + '|' + (after == null ? "" : after), "to", g + '}')).forEach(r -> out.add(node(r)));
+        return out;
+    }
+
+    @Override
     public Map<String, Node> nodes(Collection<String> ids) {
         Map<String, Node> out = new LinkedHashMap<>();
         if (ids.isEmpty()) {
