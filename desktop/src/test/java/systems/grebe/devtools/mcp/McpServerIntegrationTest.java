@@ -420,6 +420,7 @@ class McpServerIntegrationTest {
                 .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":"
                         + "\"events/stream\",\"params\":{\"name\":\"test.happened\",\"arguments\":{},\"heartbeatMs\":1000}}"))
                 .build();
+        long opened = System.nanoTime();
         var response = http.send(request, java.net.http.HttpResponse.BodyHandlers.ofLines());
         try (var lines = response.body()) {
             var it = lines.iterator();
@@ -427,12 +428,18 @@ class McpServerIntegrationTest {
             do {
                 line = it.next();
             } while (!line.contains("notifications/events/active"));
-            assertThat(line).contains("\"heartbeatMs\":10000", "io.modelcontextprotocol/subscriptionId");
+            // Abo-ID ist die ID des events/stream-Requests
+            assertThat(line).contains("\"heartbeatMs\":10000", "\"io.modelcontextprotocol/subscriptionId\":4");
             TEST_EVENTS.add(new systems.grebe.devtools.mcp.core.EventSource.Occurrence("e1", Map.of("n", 1)));
             do {
                 line = it.next();
             } while (!line.contains("notifications/events/event"));
             assertThat(line).contains("\"eventId\":\"e1\"", "\"name\":\"test.happened\"", "\"data\":{\"n\":1}");
+            // die Quelle wird höchstens alle 30 s gefragt; danach muss der Stream noch leben (kein Async-Timeout)
+            do {
+                line = it.next();
+            } while (!line.contains("notifications/events/heartbeat"));
+            assertThat(java.time.Duration.ofNanos(System.nanoTime() - opened)).isGreaterThan(java.time.Duration.ofSeconds(35));
         } finally {
             TEST_EVENTS.clear();
         }

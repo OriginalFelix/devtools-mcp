@@ -20,6 +20,7 @@ class EventServiceTest {
     /** Quelle, deren Stand der Test vorgibt. */
     static final class Fake implements EventSource {
         final List<Occurrence> state = new ArrayList<>();
+        int scans;
 
         public String name() { return "pipeline.finished"; }
         public String title() { return "t"; }
@@ -28,13 +29,13 @@ class EventServiceTest {
         public String tool() { return "ci_list"; }
         public Map<String, Object> inputSchema() { return EventSource.stringProperties(Map.of("branch", "b")); }
         public Map<String, Object> payloadSchema() { return Map.of("type", "object"); }
-        public List<Occurrence> scan(Map<String, Object> arguments) { return List.copyOf(state); }
+        public List<Occurrence> scan(Map<String, Object> arguments) { scans++; return List.copyOf(state); }
 
         void add(String id) { state.add(new Occurrence(id, Map.of("key", id))); }
     }
 
     final Fake source = new Fake();
-    final EventService service = new EventService(List.of(source), null);
+    final EventService service = new EventService(List.of(source), null, null, Duration.ZERO, () -> false);
 
     Map<String, Object> poll(Object cursor, Map<String, Object> extra) {
         Map<String, Object> p = new HashMap<>(Map.of("name", "pipeline.finished", "arguments", Map.of()));
@@ -46,6 +47,43 @@ class EventServiceTest {
     @SuppressWarnings("unchecked")
     static List<String> ids(Map<String, Object> result) {
         return ((List<Map<String, Object>>) result.get("events")).stream().map(e -> (String) e.get("eventId")).toList();
+    }
+
+    @Test
+    void sourceIsScannedAtMostOncePerIntervalAcrossPolls() {
+        EventService throttled = new EventService(List.of(source), null, null, Duration.ofHours(1), () -> false);
+        Map<String, Object> p = Map.of("name", "pipeline.finished", "arguments", Map.of());
+        throttled.poll(p);
+        throttled.poll(p);
+        throttled.poll(p);
+        assertThat(source.scans).isEqualTo(1);
+        // andere Argumente sind ein eigenes Abo
+        throttled.poll(Map.of("name", "pipeline.finished", "arguments", Map.of("branch", "main")));
+        assertThat(source.scans).isEqualTo(2);
+    }
+
+    @Test
+    void logsSurviveARestart(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+        java.nio.file.Path file = dir.resolve("events.json");
+        EventService before = new EventService(List.of(source), null, file, Duration.ZERO, () -> false);
+        Map<String, Object> base = before.poll(Map.of("name", "pipeline.finished", "arguments", Map.of()));
+        source.add("x");
+        before.poll(Map.of("name", "pipeline.finished", "arguments", Map.of()));
+
+        // nach dem Neustart: alter Cursor gilt weiter, Verpasstes kommt nach, Bekanntes nicht doppelt
+        source.add("y");
+        EventService after = new EventService(List.of(source), null, file, Duration.ZERO, () -> false);
+        Map<String, Object> r = after.poll(Map.of("name", "pipeline.finished", "arguments", Map.of(),
+                "cursor", base.get("cursor")));
+        assertThat(ids(r)).containsExactly("x", "y");
+        assertThat(r).containsEntry("truncated", false);
+    }
+
+    @Test
+    void webhookDeliveryIsListedOnlyWhenAvailable() {
+        assertThat(service.list().get("events").toString()).doesNotContain("webhook");
+        EventService withWebhooks = new EventService(List.of(source), null, null, Duration.ZERO, () -> true);
+        assertThat(withWebhooks.list().get("events").toString()).contains("webhook");
     }
 
     @Test
@@ -117,11 +155,12 @@ class EventServiceTest {
         List<Sent> sent = new CopyOnWriteArrayList<>();
         Disposable sub = service.stream((m, p) -> Mono.fromRunnable(() -> sent.add(new Sent(m, new HashMap<Object, Object>((Map<?, ?>) p)))),
                 Map.of("name", "pipeline.finished", "arguments", Map.of(), "heartbeatMs", 50),
-                Duration.ofMillis(50)).subscribe();
+                Duration.ofMillis(50), 4).subscribe();
         await(() -> sent.size() >= 2); // active + mindestens ein Heartbeat
         assertThat(sent.get(0).method()).isEqualTo("notifications/events/active");
         assertThat(sent.get(0).params()).containsEntry("heartbeatMs", 50L).containsEntry("truncated", false);
         Object subscription = ((Map<?, ?>) sent.get(0).params().get("_meta")).get(EventService.SUBSCRIPTION_ID);
+        assertThat(subscription).as("ID des events/stream-Requests").isEqualTo(4);
         assertThat(sent.get(1).method()).isEqualTo("notifications/events/heartbeat");
 
         source.add("7:failed");
@@ -139,7 +178,7 @@ class EventServiceTest {
     @Test
     void streamWithUnknownTypeFailsImmediately() {
         assertThatThrownBy(() -> service.stream((m, p) -> Mono.empty(), Map.of("name", "nope", "arguments", Map.of()),
-                Duration.ofMillis(50)).block(Duration.ofSeconds(5))).isInstanceOf(McpError.class);
+                Duration.ofMillis(50), null).block(Duration.ofSeconds(5))).isInstanceOf(McpError.class);
     }
 
     static void await(java.util.function.BooleanSupplier condition) throws InterruptedException {
