@@ -13,6 +13,7 @@ class SkillsCapabilityTest {
         JsonMapper mapper = (JsonMapper) new SkillsCapability().postProcessAfterInitialization(
                 JsonMapper.builder().build(), "jsonMapper");
         String json = mapper.writeValueAsString(McpSchema.ServerCapabilities.builder().tools(true).build());
-        assertThat(json).contains("\"extensions\":{\"io.modelcontextprotocol/skills\":{}}").contains("\"tools\"");
+        assertThat(json).contains("\"io.modelcontextprotocol/skills\":{}").contains("\"io.modelcontextprotocol/events\":{}")
+                .contains("\"extensions\":{").contains("\"tools\"");
     }
 }

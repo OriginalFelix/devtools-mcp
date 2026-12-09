@@ -58,7 +58,24 @@ class McpServerIntegrationTest {
             return new SettingsStore(home);
         }
 
+        /** Ereignistyp für den Events-Test, aktiv solange skills_view es ist. */
+        @Bean
+        systems.grebe.devtools.mcp.core.EventSource testEvents() {
+            return new systems.grebe.devtools.mcp.core.EventSource() {
+                public String name() { return "test.happened"; }
+                public String title() { return "Test"; }
+                public String description() { return "Testereignis"; }
+                public String moduleId() { return "skills"; }
+                public String tool() { return "skills_view"; }
+                public Map<String, Object> inputSchema() { return Map.of("type", "object", "properties", Map.of()); }
+                public Map<String, Object> payloadSchema() { return Map.of("type", "object"); }
+                public List<Occurrence> scan(Map<String, Object> arguments) { return List.copyOf(TEST_EVENTS); }
+            };
+        }
     }
+
+    static final List<systems.grebe.devtools.mcp.core.EventSource.Occurrence> TEST_EVENTS =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
 
     @LocalServerPort
     int port;
@@ -370,7 +387,7 @@ class McpServerIntegrationTest {
         var http = java.net.http.HttpClient.newHttpClient();
         var init = rawRpc(http, null, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":"
                 + "{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t\",\"version\":\"1\"}}}");
-        assertThat(init.body()).contains("\"extensions\":{\"io.modelcontextprotocol/skills\":{}}");
+        assertThat(init.body()).contains("\"io.modelcontextprotocol/skills\":{}");
         String session = init.headers().firstValue("mcp-session-id").orElseThrow();
         String list = rawRpc(http, session, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"skills/list\"}").body();
         String sha = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
@@ -382,6 +399,43 @@ class McpServerIntegrationTest {
                 + "{\"uri\":\"skill://mcp-ext/SKILL.md\"}}").body()).contains("\"skill\":{", "sha256:" + sha);
         assertThat(rawRpc(http, session, "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"skills/get\",\"params\":"
                 + "{\"uri\":\"skill://gibts-nicht/SKILL.md\"}}").body()).contains("-32602");
+    }
+
+    @Test
+    void eventsExtensionPollAndPushOverHttp() throws Exception {
+        var http = java.net.http.HttpClient.newHttpClient();
+        var init = rawRpc(http, null, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":"
+                + "{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t\",\"version\":\"1\"}}}");
+        assertThat(init.body()).contains("\"io.modelcontextprotocol/events\":{}");
+        String session = init.headers().firstValue("mcp-session-id").orElseThrow();
+        assertThat(rawRpc(http, session, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"events/list\"}").body())
+                .contains("\"name\":\"test.happened\"", "\"delivery\":[\"poll\",\"push\"]");
+        assertThat(rawRpc(http, session, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"events/poll\",\"params\":"
+                + "{\"name\":\"test.happened\",\"arguments\":{}}}").body()).contains("\"events\":[]", "\"cursor\":\"");
+
+        // Push: Request bleibt offen, erst active, dann das Ereignis im selben SSE-Stream
+        var request = java.net.http.HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/mcp"))
+                .header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream")
+                .header("Mcp-Session-Id", session).header("MCP-Protocol-Version", "2025-11-25")
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":"
+                        + "\"events/stream\",\"params\":{\"name\":\"test.happened\",\"arguments\":{},\"heartbeatMs\":1000}}"))
+                .build();
+        var response = http.send(request, java.net.http.HttpResponse.BodyHandlers.ofLines());
+        try (var lines = response.body()) {
+            var it = lines.iterator();
+            String line;
+            do {
+                line = it.next();
+            } while (!line.contains("notifications/events/active"));
+            assertThat(line).contains("\"heartbeatMs\":10000", "io.modelcontextprotocol/subscriptionId");
+            TEST_EVENTS.add(new systems.grebe.devtools.mcp.core.EventSource.Occurrence("e1", Map.of("n", 1)));
+            do {
+                line = it.next();
+            } while (!line.contains("notifications/events/event"));
+            assertThat(line).contains("\"eventId\":\"e1\"", "\"name\":\"test.happened\"", "\"data\":{\"n\":1}");
+        } finally {
+            TEST_EVENTS.clear();
+        }
     }
 
     private java.net.http.HttpResponse<String> rawRpc(java.net.http.HttpClient http, String session, String body)
