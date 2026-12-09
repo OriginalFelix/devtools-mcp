@@ -7,7 +7,7 @@ plugins {
     id("com.vaadin") version "25.2.8" apply false
 }
 
-val springAiVersion = "2.0.1"
+val springAiVersion = "2.1.0"
 val vaadinVersion = "25.2.8"
 
 allprojects {
