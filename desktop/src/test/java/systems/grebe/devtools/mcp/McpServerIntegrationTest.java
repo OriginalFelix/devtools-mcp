@@ -396,6 +396,59 @@ class McpServerIntegrationTest {
     }
 
     @Test
+    void buildToolsRunAsTasksOnModernEndpoint() throws Exception {
+        registry.setModuleEnabled("build", true);
+        registry.updateConfig("build", Map.of("projects", repoDir.toString())); // kein Build-Skript: Tool scheitert schnell
+        var http = java.net.http.HttpClient.newHttpClient();
+
+        assertThat(tasksRpc(http, "server/discover", null, "{}", true))
+                .contains("\"io.modelcontextprotocol/tasks\":{}");
+        assertThat(tasksRpc(http, "tools/list", null, "{}", true)).contains("\"build_run\"", "\"build_test\"")
+                .doesNotContain("git_status");
+
+        // ohne angemeldete Erweiterung: gewöhnliches Ergebnis, Task-Methoden abgelehnt
+        assertThat(tasksRpc(http, "tools/call", "build_run", "{\"name\":\"build_run\",\"arguments\":{\"tasks\":[\"help\"]}}", false))
+                .contains("\"resultType\":\"complete\"", "\"isError\":true").doesNotContain("taskId");
+        assertThat(tasksRpc(http, "tasks/get", "x", "{\"taskId\":\"x\"}", false)).contains("-32021");
+
+        String created = tasksRpc(http, "tools/call", "build_run",
+                "{\"name\":\"build_run\",\"arguments\":{\"tasks\":[\"help\"]}}", true);
+        assertThat(created).contains("\"resultType\":\"task\"", "\"status\":\"working\"", "\"ttlMs\":");
+        String id = created.replaceAll("(?s).*\"taskId\":\"([^\"]+)\".*", "$1");
+        String polled = "";
+        for (long end = System.currentTimeMillis() + 30_000; System.currentTimeMillis() < end; Thread.sleep(100)) {
+            polled = tasksRpc(http, "tasks/get", id, "{\"taskId\":\"" + id + "\"}", true);
+            if (!polled.contains("\"status\":\"working\"")) {
+                break;
+            }
+        }
+        assertThat(polled).contains("\"resultType\":\"complete\"", "\"status\":\"completed\"", "\"result\":{",
+                "\"isError\":true");
+        assertThat(tasksRpc(http, "tasks/cancel", id, "{\"taskId\":\"" + id + "\"}", true))
+                .contains("\"resultType\":\"complete\"");
+        assertThat(tasksRpc(http, "tasks/get", "nope", "{\"taskId\":\"nope\"}", true)).contains("-32602");
+    }
+
+    /** JSON-RPC im Protokoll 2026-07-28 an {@code /mcp-tasks}; {@code tasks}: Erweiterung im Request anmelden. */
+    private String tasksRpc(java.net.http.HttpClient http, String method, String name, String params, boolean tasks)
+            throws Exception {
+        String meta = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\","
+                + "\"io.modelcontextprotocol/clientInfo\":{\"name\":\"t\",\"version\":\"1\"},"
+                + "\"io.modelcontextprotocol/clientCapabilities\":{"
+                + (tasks ? "\"extensions\":{\"io.modelcontextprotocol/tasks\":{}}" : "") + "}}";
+        String p = params.equals("{}") ? "{" + meta + "}" : params.substring(0, params.length() - 1) + "," + meta + "}";
+        var request = java.net.http.HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/mcp-tasks"))
+                .header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream")
+                .header("MCP-Protocol-Version", "2026-07-28").header("Mcp-Method", method)
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(
+                        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\",\"params\":" + p + "}"));
+        if (name != null) {
+            request.header("Mcp-Name", name);
+        }
+        return http.send(request.build(), java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+    }
+
+    @Test
     void memoriesRoundTripOverMcp() {
         // delete ist ohne Schalter registriert – dann nur für temporäre Memories
         assertThat(toolNames()).contains("memories_search", "memories_view", "memories_save", "memories_update",
