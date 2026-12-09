@@ -32,6 +32,20 @@ class LiveInstructionsTransportTest {
     }
 
     @Test
+    void initializeCarriesRegisteredExtensionsNextToExistingOnes() {
+        transport.addExtension("io.modelcontextprotocol/skills", java.util.Map.of());
+        McpSchema.ServerCapabilities caps = McpSchema.ServerCapabilities.builder().tools(true)
+                .extensions(java.util.Map.of("a/b", java.util.Map.of("x", true))).build();
+        McpSchema.InitializeResult result = transport.withCurrentInstructions(new McpSchema.InitializeResult("2025-06-18",
+                caps, new McpSchema.Implementation("s", "1"), "alt", null));
+
+        org.assertj.core.api.Assertions.assertThat(result.instructions()).isEqualTo("text");
+        org.assertj.core.api.Assertions.assertThat(result.capabilities().tools()).isEqualTo(caps.tools());
+        org.assertj.core.api.Assertions.assertThat(result.capabilities().extensions()).containsOnlyKeys(
+                "a/b", "io.modelcontextprotocol/skills");
+    }
+
+    @Test
     void coalescesABurstOfListChangedIntoOneNotification() {
         for (int i = 0; i < 150; i++) {
             transport.notifyClients(TOOLS, null).block();
