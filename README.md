@@ -1158,6 +1158,30 @@ oder Änderungszeit abweichen. Nach einem Update der App genügt also ein Neusta
   App versucht es jede Minute erneut, Hinweis im Log). Ein alter Proxy arbeitet mit der neuen App weiter.
 * Beim Start aus der IDE (`bootRun`) gibt es kein Jar und damit keine Kopie.
 
+### MCP-Events: Pipelines und Pull Requests abonnieren
+
+Der Server setzt die [Events-Extension](https://modelcontextprotocol.io/extensions/events/overview)
+(`io.modelcontextprotocol/events`, Beta) um und meldet sie in `capabilities.extensions` des `initialize`.
+
+* **Ereignistypen** (`events/list`), angeboten solange das jeweilige Tool aktiv ist:
+  * `pipeline.finished` – ein Build bzw. eine Pipeline ist fertig (Argumente `branch` – auch `current` –,
+    `repository`, `project`, `provider`; braucht `ci_list`)
+  * `pull_request.changed` – ein PR ist neu, aktualisiert, kein Entwurf mehr, gemergt oder geschlossen (Argumente
+    `author`, `target`, `repository`, `project`, `provider`; braucht `pr_list`)
+* **Zustellung:**
+  * **Poll** (`events/poll`): Client fragt mit Cursor nach.
+  * **Push** (`events/stream`): der Request bleibt offen; erst `notifications/events/active`, dann je Ereignis
+    `notifications/events/event`, sonst alle `heartbeatMs` (10–60 s) ein Heartbeat. Abo-ID ist die Request-ID.
+  * **Webhook** (`events/subscribe`, `events/unsubscribe`): nur mit Bearer-Token (Einstellungen → Server), nur an
+    öffentliche `https`-Adressen (geprüft bei jeder Zustellung, keine Weiterleitungen). Vor der ersten Zustellung
+    beantwortet der Endpunkt eine Challenge; Zustellung signiert nach Standard Webhooks, Wiederholung mit wachsendem
+    Abstand, nach 15 min ohne Erfolg ausgesetzt bis zur Erneuerung. Ändert sich das Token, enden die Abos.
+* **Verlauf:** Je Abo (Typ + Argumente) ein Protokoll; das erste Abfragen legt nur die Ausgangslage fest. Die Quelle
+  wird höchstens alle 30 s gefragt, egal wie viele Clients pollen oder streamen. Protokolle (`events.json`) und
+  Webhook-Abos (`event-webhooks.json`, Secret verschlüsselt) liegen im App-Verzeichnis und überstehen einen Neustart.
+* Das Java-SDK (2.2) kennt keine Events-Methoden; sie sind über `LiveInstructionsTransport` nachgerüstet. Push liest
+  die Session des Exchange per Reflection – fehlt sie nach einem SDK-Update, bietet der Server kein Push mehr an.
+
 ### Schnellstart: neue E-Mails in Claude Code
 
 1. App starten, Modul **Mail (IMAP)** einschalten und ein Konto anlegen: Server, Benutzer, Passwort – bzw. für
