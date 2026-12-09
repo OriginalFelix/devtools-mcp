@@ -41,14 +41,14 @@ import tools.jackson.databind.json.JsonMapper;
  * Skill als Agent Skill mit {@code skill://<name>/SKILL.md} (YAML-Frontmatter {@code name}, {@code description}) und
  * seinen Zusatzdateien unter {@code skill://<name>/<pfad>} – lesbar per {@code resources/read}, gelistet in
  * {@code resources/list} (auch für Clients ohne die Extension, z.B. als @-Erwähnung) – plus {@code skills/list} und
- * {@code skills/get} mit vollständigem Manifest (SHA-256 und Größe je Datei). Die Deklaration in den Capabilities
- * übernimmt {@link SkillsCapability}.
+ * {@code skills/get} mit vollständigem Manifest (SHA-256 und Größe je Datei) und der Extension in den Capabilities.
  *
  * <p>Angeboten wird nur, solange {@code skills_view} aktiv ist; die Resources folgen Änderungen an Skills und Schaltern.
  */
 @Component
 public class SkillResources {
 
+    static final String EXTENSION = "io.modelcontextprotocol/skills";
     static final String LIST = "skills/list";
     static final String GET = "skills/get";
     static final String SCHEME = "skill://";
@@ -68,6 +68,7 @@ public class SkillResources {
     public SkillResources(ToolRegistry registry, SkillBackend skills, LiveInstructionsTransport transport) {
         this.registry = registry;
         this.skills = skills;
+        transport.addExtension(EXTENSION, Map.of());
         transport.addRequestHandler(LIST, (exchange, params) -> Mono.fromCallable(() -> inScope(this::list)));
         transport.addRequestHandler(GET, (exchange, params) -> Mono.fromCallable(() -> inScope(() -> get(params))));
     }

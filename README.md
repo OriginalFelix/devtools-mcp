@@ -1779,8 +1779,8 @@ eindeutig sein). Wann das passieren soll, steht in den Server-Instructions und i
   (Frontmatter `name`, `description` + Inhalt), Zusatzdateien unter `skill://<name>/<pfad>` – gelistet in
   `resources/list` und lesbar per `resources/read`, also auch in Clients ohne die Extension (z.B. als @-Erwähnung in
   Claude Code). Dazu `skills/list` und `skills/get` mit Manifest (SHA-256 und Größe je Datei) und die Extension in
-  den Capabilities des `initialize`. Angeboten, solange `skills_view` aktiv ist. Das Java-SDK kennt die Extension
-  noch nicht; Methoden und Capability sind deshalb nachgerüstet (`SkillResources`, `SkillsCapability`) und nach
+  den Capabilities des `initialize`. Angeboten, solange `skills_view` aktiv ist. Das Java-SDK (2.2) kennt
+  `capabilities.extensions`, aber keine Skills-Methoden; die sind deshalb nachgerüstet (`SkillResources`) und nach
   einem SDK-Update zu prüfen.
   * **Mit Hermes:** Hermes hat einen eigenen Hintergrund-Review, der in `~/.hermes/skills` schreibt. Sollen die
     Skills nur hier liegen, dort `skills.creation_nudge_interval: 0` setzen – sonst entstehen zwei Bibliotheken.

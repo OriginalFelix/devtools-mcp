@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 import io.modelcontextprotocol.server.McpRequestHandler;
@@ -37,7 +38,8 @@ import reactor.core.publisher.Mono;
  * immer derselbe (der Client lädt die Liste neu).
  *
  * <p>Und sie nimmt eigene JSON-RPC-Methoden auf ({@link #addRequestHandler}, z.B. {@code skills/list} der
- * Skills-Extension), für die das SDK keinen Erweiterungspunkt hat.
+ * Skills-Extension), für die das SDK keinen Erweiterungspunkt hat, und meldet Extensions in den Capabilities des
+ * {@code initialize} an ({@link #addExtension}).
  */
 public final class LiveInstructionsTransport implements McpStreamableServerTransportProvider {
 
@@ -56,6 +58,8 @@ public final class LiveInstructionsTransport implements McpStreamableServerTrans
     private final Map<String, Disposable> pending = new HashMap<>();
     /** Eigene Methoden; landen beim Setzen der Session-Fabrik in deren Handler-Tabelle. */
     private final Map<String, McpRequestHandler<?>> extraHandlers = new LinkedHashMap<>();
+    /** Extensions für {@code capabilities.extensions} des {@code initialize}-Ergebnisses. */
+    private final Map<String, Map<String, Object>> extensions = new ConcurrentHashMap<>();
     /** Handler-Tabelle des SDK (gemeinsam für alle Sessions) – {@code null}, solange keine Fabrik gesetzt ist. */
     private Map<String, McpRequestHandler<?>> sdkHandlers;
 
@@ -79,6 +83,11 @@ public final class LiveInstructionsTransport implements McpStreamableServerTrans
         if (sdkHandlers != null) {
             sdkHandlers.put(method, handler);
         }
+    }
+
+    /** Meldet eine Extension (z.B. {@code io.modelcontextprotocol/skills}) in jedem {@code initialize} an. */
+    public void addExtension(String id, Map<String, Object> settings) {
+        extensions.put(id, settings);
     }
 
     @Override
@@ -127,8 +136,18 @@ public final class LiveInstructionsTransport implements McpStreamableServerTrans
             LOG.warn("Instructions konnten nicht neu gebaut werden – sende den Stand vom Start", e);
             return result;
         }
-        return new McpSchema.InitializeResult(result.protocolVersion(), result.capabilities(), result.serverInfo(),
-                text, result.meta());
+        return new McpSchema.InitializeResult(result.protocolVersion(), withExtensions(result.capabilities()),
+                result.serverInfo(), text, result.meta());
+    }
+
+    McpSchema.ServerCapabilities withExtensions(McpSchema.ServerCapabilities c) {
+        if (extensions.isEmpty()) {
+            return c;
+        }
+        Map<String, Map<String, Object>> all = new LinkedHashMap<>(c.extensions() == null ? Map.of() : c.extensions());
+        all.putAll(extensions);
+        return new McpSchema.ServerCapabilities(c.completions(), c.experimental(), c.logging(), c.prompts(),
+                c.resources(), c.tools(), all);
     }
 
     /**
