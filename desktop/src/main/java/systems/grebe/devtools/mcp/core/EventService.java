@@ -78,6 +78,7 @@ public class EventService {
     @Autowired
     public EventService(List<EventSource> sources, ToolRegistry registry, LiveInstructionsTransport transport) {
         this(sources, registry);
+        transport.addExtension(EXTENSION, Map.of());
         // die Quellen fragen entfernte Systeme ab – nicht im Thread des Transports
         transport.addRequestHandler(LIST, (exchange, params) -> Mono.<Object>fromCallable(this::list)
                 .subscribeOn(Schedulers.boundedElastic()));
