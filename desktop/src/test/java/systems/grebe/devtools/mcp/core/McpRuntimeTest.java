@@ -158,4 +158,13 @@ class McpRuntimeTest {
         assertThat(ToolImages.active()).isFalse();
         assertThat(ToolImages.add(new byte[]{1}, "image/png")).isFalse();
     }
+
+    @Test
+    void memoriesAndFeedbackToolsAreAlwaysLoaded() {
+        McpSchema.Tool save = McpSchema.Tool.builder().name("memories_save").description("d").build();
+        McpSchema.Tool view = McpSchema.Tool.builder().name("memories_view").description("d").build();
+
+        assertThat(McpRuntime.withAlwaysLoad(save).meta()).containsEntry("anthropic/alwaysLoad", true);
+        assertThat(McpRuntime.withAlwaysLoad(view)).isSameAs(view);
+    }
 }
