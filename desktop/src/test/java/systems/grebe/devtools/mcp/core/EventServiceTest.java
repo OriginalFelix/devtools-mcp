@@ -18,7 +18,7 @@ import reactor.core.publisher.Mono;
 class EventServiceTest {
 
     /** Quelle, deren Stand der Test vorgibt. */
-    static final class Fake implements EventSource {
+    static class Fake implements EventSource {
         final List<Occurrence> state = new ArrayList<>();
         int scans;
 

@@ -89,6 +89,19 @@ public class PipelineEvents implements EventSource {
                 }).toList();
     }
 
+    @Override
+    public Map<String, Object> channelArguments() {
+        return registry.config(CiModule.ID).getBoolean(CiModule.NOTIFY_CHANNEL) ? Map.of("branch", "current") : null;
+    }
+
+    @Override
+    public String channelText(Map<String, Object> data) {
+        return "Pipeline fertig: " + data.get("status") + " – " + data.getOrDefault("name", data.get("key"))
+                + (data.containsKey("ref") ? " (" + data.get("ref") + ")" : "") + " in " + data.get("project")
+                + (data.containsKey("url") ? "\nLink: " + data.get("url") : "")
+                + "\nDetails: ci_get(build=\"" + data.get("key") + "\", project=\"" + data.get("project") + "\")";
+    }
+
     static String arg(Map<String, Object> arguments, String key) {
         return arguments.get(key) instanceof String s && !s.isBlank() ? s : null;
     }

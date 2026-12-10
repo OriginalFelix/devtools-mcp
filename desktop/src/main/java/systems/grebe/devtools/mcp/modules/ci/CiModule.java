@@ -40,6 +40,7 @@ public class CiModule implements ToolModule {
     static final String ALLOW_CANCEL = "allowCancel";
     static final String ALLOW_RETRY = "allowRetry";
     static final String WRITE_PROJECTS = "writeProjects";
+    static final String NOTIFY_CHANNEL = "notifyChannel";
 
     private final CiProviders providers;
 
@@ -144,6 +145,11 @@ public class CiModule implements ToolModule {
                         .withHelp("ci_cancel: laufenden oder wartenden Build abbrechen."),
                 ConfigField.of(ALLOW_RETRY, "Builds wiederholen erlauben", FieldType.BOOLEAN).withDefault("false")
                         .withHelp("ci_retry: ganzen Build oder nur fehlgeschlagene Jobs erneut ausführen."),
+                ConfigField.of(NOTIFY_CHANNEL, "Fertige Pipelines an Claude Code melden (Channel)", FieldType.BOOLEAN)
+                        .withDefault("true")
+                        .withHelp("Builds des aktuellen Branches im Standard-Repository: ist einer fertig, bekommt die "
+                                + "laufende Sitzung eine Nachricht – über den stdio-Proxy „java -jar devtools-mcp.jar "
+                                + "stdio“ (siehe README). Abgefragt wird nur, solange ein Proxy verbunden ist."),
                 ConfigField.of(WRITE_PROJECTS, "Steuern nur in diesen Projekten", FieldType.STRING_LIST)
                         .withHelp("Ein Projekt je Zeile, optional mit System: owner/repo, github:owner/*, "
                                 + "gitlab:gruppe/*, jenkins:Ordner/Job; * am Ende als Präfix. Leer = alle.")));

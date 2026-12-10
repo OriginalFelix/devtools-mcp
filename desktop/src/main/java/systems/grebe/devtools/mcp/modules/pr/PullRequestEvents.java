@@ -94,6 +94,21 @@ public class PullRequestEvents implements EventSource {
                 }).toList();
     }
 
+    @Override
+    public Map<String, Object> channelArguments() {
+        return registry.config(PrModule.ID).getBoolean(PrModule.NOTIFY_CHANNEL) ? Map.of() : null;
+    }
+
+    @Override
+    public String channelText(Map<String, Object> data) {
+        return "Pull Request " + data.get("state") + (Boolean.TRUE.equals(data.get("draft")) ? " (Entwurf)" : "")
+                + ": " + data.get("title") + " (" + data.get("key") + ")"
+                + (data.containsKey("author") ? " von " + data.get("author") : "")
+                + (data.containsKey("source") ? ", " + data.get("source") + " → " + data.get("target") : "")
+                + (data.containsKey("url") ? "\nLink: " + data.get("url") : "")
+                + "\nDetails: pr_get(pr=\"" + data.get("key") + "\", project=\"" + data.get("project") + "\")";
+    }
+
     private static String arg(Map<String, Object> arguments, String key) {
         return arguments.get(key) instanceof String s && !s.isBlank() ? s : null;
     }
