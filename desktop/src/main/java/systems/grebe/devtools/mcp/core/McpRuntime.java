@@ -210,7 +210,8 @@ public final class McpRuntime implements AutoCloseable {
                 McpToolUtils.toSyncToolSpecification(cb), McpToolHints.annotations(cb)))));
         String description = context.shellHintsOnce() ? ShellHints.strip(spec.tool().description())
                 : spec.tool().description();
-        McpSchema.Tool tool = withDescription(spec.tool(), ServerInstructions.withHint(description, hint));
+        McpSchema.Tool tool = withAlwaysLoad(
+                withDescription(spec.tool(), ServerInstructions.withHint(description, hint)));
         Slot slot = slots.get(name);
         if (slot != null && slot.tool.equals(tool)) {
             slot.handler = spec.callHandler();
@@ -284,6 +285,20 @@ public final class McpRuntime implements AutoCloseable {
         McpSchema.Tool tool = new McpSchema.Tool(t.name(), t.title(), t.description(), t.inputSchema(),
                 t.outputSchema(), annotations, t.meta(), t.icons());
         return new McpServerFeatures.SyncToolSpecification(tool, spec.callHandler());
+    }
+
+    /** Tools, die Claude Code nicht hinter ToolSearch zurückstellt – sonst ruft das LLM sie kaum von selbst auf. */
+    static final Set<String> ALWAYS_LOAD = Set.of("memories_search", "memories_save", "memories_update",
+            "feedback_hint");
+
+    static McpSchema.Tool withAlwaysLoad(McpSchema.Tool t) {
+        if (!ALWAYS_LOAD.contains(t.name())) {
+            return t;
+        }
+        Map<String, Object> meta = new HashMap<>(t.meta() == null ? Map.of() : t.meta());
+        meta.put("anthropic/alwaysLoad", true);
+        return new McpSchema.Tool(t.name(), t.title(), t.description(), t.inputSchema(), t.outputSchema(),
+                t.annotations(), meta, t.icons());
     }
 
     private static McpSchema.Tool withDescription(McpSchema.Tool t, String description) {

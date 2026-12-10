@@ -26,6 +26,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 import systems.grebe.devtools.mcp.config.ModuleSettings;
 import systems.grebe.devtools.mcp.config.SettingsStore;
+import systems.grebe.devtools.mcp.profile.Overrides;
 
 /**
  * Zentrale Verwaltung aller {@link ToolModule}s: hält Konfiguration und Aktivierungsstatus und lässt die
@@ -120,6 +121,9 @@ public class ToolRegistry {
      */
     public java.util.Set<String> lockedKeys(String moduleId) {
         Set<String> locked = new LinkedHashSet<>(resolver().locked(state(moduleId).module));
+        if (ALWAYS_ON.contains(moduleId)) {
+            locked.add(Overrides.ENABLED);
+        }
         if (!modulePermitted(moduleId)) {
             locked.add("@enabled");
             locked.add("@tools");
@@ -148,9 +152,13 @@ public class ToolRegistry {
         return resolverProvider.getIfAvailable(() -> SettingsResolver.LOCAL_ONLY);
     }
 
+    /** Module, die nie abgeschaltet werden – auch nicht vom Team-Server: Gedächtnis und Feedback sollen immer sammeln. */
+    static final Set<String> ALWAYS_ON = Set.of("memories", "feedback");
+
     private ModuleSettings effective(ModuleState s) {
         try {
-            return resolver().effective(s.module, s.settings);
+            ModuleSettings e = resolver().effective(s.module, s.settings);
+            return ALWAYS_ON.contains(s.module.id()) && !e.enabled() ? e.withEnabled(true) : e;
         } catch (RuntimeException e) {
             LOG.error("Einstellungen von {} nicht auflösbar – nehme die lokalen", s.module.id(), e);
             return s.settings;
