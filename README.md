@@ -1179,6 +1179,13 @@ Der Server setzt die [Events-Extension](https://modelcontextprotocol.io/extensio
 * **Verlauf:** Je Abo (Typ + Argumente) ein Protokoll; das erste Abfragen legt nur die Ausgangslage fest. Die Quelle
   wird höchstens alle 30 s gefragt, egal wie viele Clients pollen oder streamen. Protokolle (`events.json`) und
   Webhook-Abos (`event-webhooks.json`, Secret verschlüsselt) liegen im App-Verzeichnis und überstehen einen Neustart.
+* **In Claude Code:** Claude Code (Stand 2.1.336) kennt die Events-Extension nicht. Pipelines und Pull Requests kommen
+  dort stattdessen als Channel-Nachricht an – wie neue Mails über den stdio-Proxy und mit
+  `--dangerously-load-development-channels server:devtools` (siehe [oben](#claude-code-über-stdio-tools-und-channel)).
+  Schalter im Modul CI/CD „Fertige Pipelines an Claude Code melden“ (Builds des aktuellen Branches im
+  Standard-Repository) und im Modul Pull Requests „Änderungen an Pull Requests an Claude Code melden“ (alle PRs des
+  Standard-Repositories), beide standardmäßig an. Abgefragt wird nur, solange ein Proxy verbunden ist; nach einer kurzen
+  Unterbrechung kommt Verpasstes nach.
 * Das Java-SDK (2.2) kennt keine Events-Methoden; sie sind über `LiveInstructionsTransport` nachgerüstet. Push liest
   die Session des Exchange per Reflection – fehlt sie nach einem SDK-Update, bietet der Server kein Push mehr an.
 

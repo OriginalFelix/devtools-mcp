@@ -33,6 +33,19 @@ public interface EventSource {
      */
     List<Occurrence> scan(Map<String, Object> arguments);
 
+    /**
+     * Abo-Argumente, mit denen neue Ereignisse zusätzlich an Claude Code gemeldet werden (Channel über den stdio-Proxy,
+     * {@link EventChannel}); {@code null}: nicht melden. Claude Code kennt die Events-Extension (noch) nicht.
+     */
+    default Map<String, Object> channelArguments() {
+        return null;
+    }
+
+    /** Text der Channel-Nachricht für das Modell. */
+    default String channelText(Map<String, Object> data) {
+        return title() + ": " + data;
+    }
+
     record Occurrence(String eventId, Map<String, Object> data) {
     }
 

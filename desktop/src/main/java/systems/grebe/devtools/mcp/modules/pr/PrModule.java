@@ -45,6 +45,7 @@ public class PrModule implements ToolModule {
     static final String ALLOW_PUSH = "allowPush";
     static final String PUSH_TIMEOUT = "pushTimeoutSeconds";
     static final String WRITE_PROJECTS = "writeProjects";
+    static final String NOTIFY_CHANNEL = "notifyChannel";
     static final String COMMENT_SUFFIX = "commentSuffix";
 
     private final GitServerProviders providers;
@@ -180,6 +181,12 @@ public class PrModule implements ToolModule {
                         .withHelp("pr_push: 'git push -u' des aktuellen Branches mit den Git-Zugangsdaten des Rechners "
                                 + "(installiertes git nötig). Nie Force-Push, nie auf den Standard-Branch."),
                 ConfigField.of(PUSH_TIMEOUT, "Push-Timeout (Sekunden)", FieldType.INT).withDefault("120"),
+                ConfigField.of(NOTIFY_CHANNEL, "Änderungen an Pull Requests an Claude Code melden (Channel)",
+                        FieldType.BOOLEAN).withDefault("true")
+                        .withHelp("Pull Requests des Standard-Repositories: neu, aktualisiert, gemergt oder geschlossen "
+                                + "– die laufende Sitzung bekommt eine Nachricht, über den stdio-Proxy „java -jar "
+                                + "devtools-mcp.jar stdio“ (siehe README). Abgefragt wird nur, solange ein Proxy "
+                                + "verbunden ist."),
                 ConfigField.of(WRITE_PROJECTS, "Schreiben nur in diesen Repositories", FieldType.STRING_LIST)
                         .withHelp("Ein Repository je Zeile, optional mit Server: owner/repo, github:owner/*, "
                                 + "gitlab:gruppe/*, bitbucket:PROJ/repo; * am Ende als Präfix. Leer = alle."),
