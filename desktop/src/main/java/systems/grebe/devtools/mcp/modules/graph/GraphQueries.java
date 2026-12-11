@@ -86,7 +86,7 @@ final class GraphQueries {
      * @throws IllegalArgumentException mit ähnlichen Namen, wenn nichts passt
      */
     List<Node> resolveAll(String spec) {
-        List<Node> hits = candidates(spec);
+        List<Node> hits = spec != null && isWild(spec) ? find(spec, null, MAX_CANDIDATES) : candidates(spec);
         if (hits.isEmpty()) {
             List<Node> similar = find(spec.replaceAll("[#(].*", "").replaceAll(".*\\.", ""), null, 8);
             throw new IllegalArgumentException("Kein Knoten '" + spec + "' im Graphen."
@@ -157,15 +157,18 @@ final class GraphQueries {
         return out;
     }
 
-    /** Suche nach Namen: exakt vor Präfix vor Teilstring; {@code *} als Platzhalter. */
+    /** Suche nach Namen: exakt vor Präfix vor Teilstring; {@code *} (beliebig viele) und {@code ?} (ein Zeichen) als Platzhalter. */
     List<Node> find(String query, Kind kind, int limit) {
         String q = query == null ? "" : query.strip();
         if (q.isEmpty()) {
             return List.of();
         }
-        String[] glob = q.contains("*") ? q.toLowerCase(Locale.ROOT).split("\\*", -1) : null;
+        boolean wild = isWild(q);
+        String[] glob = wild ? q.toLowerCase(Locale.ROOT).split("\\*", -1) : null;
         String lower = q.toLowerCase(Locale.ROOT);
         Set<Kind> kinds = kind != null ? EnumSet.of(kind) : EnumSet.complementOf(EnumSet.of(Kind.PACKAGE));
+        Pattern whole = glob != null ? Pattern.compile(globRegex(glob, true)) : null;
+        Pattern part = glob != null ? Pattern.compile(globRegex(glob, false)) : null;
         NodeSearch search = glob != null
                 ? new NodeSearch(kinds, null, false, globRegex(glob, true), globRegex(glob, false), MAX_CANDIDATES)
                 : new NodeSearch(kinds, List.of(lower), false, null, null, MAX_CANDIDATES);
@@ -177,7 +180,7 @@ final class GraphQueries {
             String id = n.id().toLowerCase(Locale.ROOT);
             int score;
             if (glob != null) {
-                score = globMatches(glob, name, true) ? 3 : globMatches(glob, id, false) ? 1 : -1;
+                score = whole.matcher(name).matches() ? 3 : part.matcher(id).matches() ? 1 : -1;
             } else if (name.equals(lower) || id.equals(lower)) {
                 score = 4;
             } else if (name.startsWith(lower)) {
@@ -203,6 +206,10 @@ final class GraphQueries {
         return ranked.stream().limit(limit).map(Hit::n).toList();
     }
 
+    static boolean isWild(String s) {
+        return s.indexOf('*') >= 0 || s.indexOf('?') >= 0;
+    }
+
     /** Platzhaltermuster als Java-Regex (gilt so auch in Cypher {@code =~}): ganz verankert oder Teiltreffer. */
     static String globRegex(String[] parts, boolean whole) {
         StringBuilder sb = new StringBuilder(whole ? "" : ".*");
@@ -211,7 +218,7 @@ final class GraphQueries {
                 any(sb);
             }
             if (!parts[i].isEmpty()) {
-                sb.append(Pattern.quote(parts[i]));
+                sb.append(Pattern.quote(parts[i]).replace("?", "\\E.\\Q"));
             }
         }
         if (!whole) {

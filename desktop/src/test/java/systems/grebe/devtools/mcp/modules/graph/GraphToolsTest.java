@@ -192,6 +192,8 @@ class GraphToolsTest {
 
         assertThat(t.find(null, "Order*", "class", null, null)).contains("com.acme.shop.OrderService  [class]")
                 .doesNotContain("[record]");
+        assertThat(t.find(null, "OrderServic?", "class", null, null)).contains("com.acme.shop.OrderService  [class]");
+        assertThatThrownBy(() -> t.explain(null, "OrderServic?", null, null)).hasMessageContaining("mehrdeutig");
         assertThat(t.find(null, "save", "method", null, null))
                 .contains("com.acme.shop.OrderService#save(Order)", "com.acme.shop.repo.OrderRepository#save(Order)");
 

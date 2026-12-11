@@ -177,7 +177,7 @@ public class GraphTools {
         return g.note() + new GraphQueries(g.reader()).report(top == null ? 10 : Math.max(1, Math.min(top, 50)));
     }
 
-    @Tool(name = "find", description = "Sucht Knoten im Code-Graphen nach Namen (exakt vor Präfix vor Teilstring, '*' als "
+    @Tool(name = "find", description = "Sucht Knoten im Code-Graphen nach Namen (exakt vor Präfix vor Teilstring, '*' und '?' als "
             + "Platzhalter), optional nach Art gefiltert. Liefert IDs für graph_explain/graph_neighbors/graph_path."
             + " Statt `grep -r 'class Foo'` oder `find -name` verwenden." + ShellHints.GRAPH)
     public String find(
