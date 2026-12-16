@@ -6,11 +6,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -38,17 +41,18 @@ import tools.jackson.databind.json.JsonMapper;
  * Memories als Dateien statt in der Datenbank – für ein eigenes Verzeichnis bzw. Git-Repository, das mehrere Benutzer
  * gemeinsam nutzen können:
  * <pre>
- * root.idx                               Bereiche (Benutzer, global)
- * &lt;benutzer&gt;/user.idx                   Projekte des Benutzers (Ordner, Anzahl, letzte Änderung)
- * &lt;benutzer&gt;/&lt;projekt&gt;/project.idx       Memories des Projekts mit allen Metadaten
- * &lt;benutzer&gt;/&lt;projekt&gt;/&lt;id&gt;.md           nur der Langtext
- * &lt;benutzer&gt;/&lt;projekt&gt;/&lt;id&gt;/             angehängte Dateien
+ * root.idx                               Bereiche (Benutzer, global) – Lookup Benutzer → Ordner
+ * &lt;md5&gt;/user.idx                        Projekte des Benutzers (Ordner, Anzahl, letzte Änderung)
+ * &lt;md5&gt;/&lt;projekt&gt;/project.idx            Memories des Projekts mit allen Metadaten
+ * &lt;md5&gt;/&lt;projekt&gt;/&lt;id&gt;.md                nur der Langtext
+ * &lt;md5&gt;/&lt;projekt&gt;/&lt;id&gt;/                  angehängte Dateien
  * global/…                               per {@link #share} kopierte Memories, für alle sichtbar
  * .local/…                               temporäre Memories und Rückrufe – nie committet
  * </pre>
  * Alle {@code .idx} sind JSON, Einträge nach Id bzw. Ordner sortiert (lesbare Diffs). {@code project.idx} ist die
  * einzige Quelle der Metadaten; {@code user.idx} und {@code root.idx} sind daraus abgeleitet ({@link #rebuildArea},
- * {@link #rebuildRoot}). Ohne Projekt: Ordner {@value #NO_PROJECT}.
+ * {@link #rebuildRoot}). Der Ordner eines Benutzers ist der MD5-Hash seines Namens ({@link #userFolder}), damit keine
+ * E-Mail-Adressen im Pfad stehen. Ohne Projekt: Ordner {@value #NO_PROJECT}.
  *
  * <p>Sichtbar sind die eigenen, die lokalen und alle globalen Memories; ändern, löschen und teilen darf nur der Autor
  * (fremde globale erscheinen als „geteilt von …“). Suche, Texte und Prüfungen sind dieselben wie in
@@ -551,7 +555,17 @@ public class FileMemoryStore implements MemoryBackend {
     }
 
     private Path userArea() {
-        return root.resolve(folder(user));
+        return root.resolve(userFolder(user));
+    }
+
+    /** Ordner eines Benutzers: MD5 seines Namens (hex); den Namen nennen {@code user.idx} und {@code root.idx}. */
+    public static String userFolder(String user) {
+        try {
+            byte[] md5 = MessageDigest.getInstance("MD5").digest(user.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(md5);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("MD5 fehlt", e);
+        }
     }
 
     /** Projektordner einer eigenen Memory: temporäre und Rückrufe lokal, sonst im Bereich des Benutzers. */
@@ -746,7 +760,7 @@ public class FileMemoryStore implements MemoryBackend {
         }
         Path area = group.getParent();
         if (!entries.isEmpty() && !Files.isRegularFile(area.resolve(AREA_INDEX))) {
-            // neuer Bereich: Name festhalten (E-Mail statt Ordnername)
+            // neuer Bereich: Name festhalten (E-Mail statt Hash-Ordner)
             String name = area.equals(userArea()) ? user : area.getFileName().toString();
             writeAtomic(area, AREA_INDEX, format(new AreaIndex(name, List.of())));
         }

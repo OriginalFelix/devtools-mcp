@@ -52,10 +52,10 @@ class FileMemoryStoreTest {
         long id = id(store.save("Ticket ABC-1 reviewt: Kriterien fehlen", "Zeile 1\n---\nZeile: 2", null, "proj",
                 "ticket-review", "ABC-1", List.of("Review"), 10_000));
         assertThat(commits).hasSize(1);
-        assertThat(Files.readString(dir.resolve(ANNA + "/proj/project.idx")))
+        assertThat(Files.readString(dir.resolve(FileMemoryStore.userFolder(ANNA) + "/proj/project.idx")))
                 .contains("\"ABC-1\"", "\"review\"", "Kriterien fehlen", ANNA).doesNotContain("Zeile 1");
-        assertThat(Files.readString(dir.resolve(ANNA + "/proj/" + id + ".md"))).isEqualTo("Zeile 1\n---\nZeile: 2");
-        assertThat(Files.readString(dir.resolve(ANNA + "/user.idx"))).contains("\"proj\"", ANNA);
+        assertThat(Files.readString(dir.resolve(FileMemoryStore.userFolder(ANNA) + "/proj/" + id + ".md"))).isEqualTo("Zeile 1\n---\nZeile: 2");
+        assertThat(Files.readString(dir.resolve(FileMemoryStore.userFolder(ANNA) + "/user.idx"))).contains("\"proj\"", ANNA);
         assertThat(Files.readString(dir.resolve("root.idx"))).contains(ANNA, "\"user\"");
 
         FileMemoryStore fresh = store(ANNA);
@@ -75,15 +75,15 @@ class FileMemoryStoreTest {
 
         Path log = Files.writeString(dir.resolveSibling(dir.getFileName() + "-server.log"), "Fehler XYZ-42 im Log");
         assertThat(fresh.attachFile(id, "logs/server.log", log, null, false)).contains("angehängt");
-        assertThat(dir.resolve(ANNA + "/proj/" + id + "/logs/server.log")).exists();
+        assertThat(dir.resolve(FileMemoryStore.userFolder(ANNA) + "/proj/" + id + "/logs/server.log")).exists();
         assertThat(fresh.search("xyz-42", null, null, null, null, null, null)).contains("server.log");
 
         // Projekt geändert: Text, Dateien und Eintrag ziehen um, leere Ordner verschwinden
         assertThat(fresh.update(id, null, null, null, null, "anderes/projekt", null, null, null, false, 10_000))
                 .contains("Projekt");
-        assertThat(dir.resolve(ANNA + "/proj")).doesNotExist();
-        assertThat(dir.resolve(ANNA + "/anderes_projekt/" + id + ".md")).exists();
-        assertThat(Files.readString(dir.resolve(ANNA + "/user.idx"))).contains("anderes_projekt")
+        assertThat(dir.resolve(FileMemoryStore.userFolder(ANNA) + "/proj")).doesNotExist();
+        assertThat(dir.resolve(FileMemoryStore.userFolder(ANNA) + "/anderes_projekt/" + id + ".md")).exists();
+        assertThat(Files.readString(dir.resolve(FileMemoryStore.userFolder(ANNA) + "/user.idx"))).contains("anderes_projekt")
                 .doesNotContain("\"proj\"");
         assertThat(fresh.viewFile(id, "logs/server.log")).contains("Fehler XYZ-42");
         assertThat(fresh.removeFile(id, "logs/server.log", false)).contains("entfernt");
@@ -92,7 +92,7 @@ class FileMemoryStoreTest {
                 .hasMessageContaining("nur mit dem Memory-Speicher „git“");
         assertThat(fresh.delete(id, false)).contains("gelöscht");
         assertThat(fresh.count()).isZero();
-        assertThat(dir.resolve(ANNA)).doesNotExist();
+        assertThat(dir.resolve(FileMemoryStore.userFolder(ANNA))).doesNotExist();
         assertThat(dir.resolve("root.idx")).doesNotExist();
     }
 
@@ -101,12 +101,12 @@ class FileMemoryStoreTest {
         FileMemoryStore store = store(ANNA);
         long id = id(store.save("Zwischenstand", "läuft", MemoryViews.Type.TEMPORARY, null, null, null, null, 1_000));
         assertThat(dir.resolve(".local/_/" + id + ".md")).exists();
-        assertThat(dir.resolve(ANNA)).doesNotExist();
+        assertThat(dir.resolve(FileMemoryStore.userFolder(ANNA))).doesNotExist();
         assertThatThrownBy(() -> store.share(id, ALL, false)).hasMessageContaining("bleibt lokal");
 
         store.update(id, null, null, null, MemoryViews.Type.PERMANENT, null, null, null, null, false, 1_000);
         assertThat(dir.resolve(".local/_")).doesNotExist();
-        assertThat(dir.resolve(ANNA + "/_/" + id + ".md")).exists();
+        assertThat(dir.resolve(FileMemoryStore.userFolder(ANNA) + "/_/" + id + ".md")).exists();
         assertThat(store.count()).isEqualTo(1);
     }
 
