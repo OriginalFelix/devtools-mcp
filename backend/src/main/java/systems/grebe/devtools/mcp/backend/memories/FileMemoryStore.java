@@ -264,7 +264,7 @@ public class FileMemoryStore implements MemoryBackend {
         Located at = new Located(m, null, group(m));
         writeText(at, body);
         putIndex(at);
-        return MemoryService.saved(m, earlier) + done("Memory #" + m.getId() + " angelegt: " + t);
+        return MemoryService.saved(m, earlier) + done("Added", m.getId());
     }
 
     @Override
@@ -286,7 +286,7 @@ public class FileMemoryStore implements MemoryBackend {
         }
         writeText(target, m.getContent());
         putIndex(target);
-        return result + done("Memory #" + id + " aktualisiert: " + m.getTitle());
+        return result + done("Updated", id);
     }
 
     @Override
@@ -301,7 +301,7 @@ public class FileMemoryStore implements MemoryBackend {
         copies(id).forEach(this::remove); // geteilte Kopien gehen mit
         return "Memory #" + id + " („" + m.getTitle() + "“) gelöscht"
                 + (files == 0 ? "" : " samt " + files + " Datei(en)") + "."
-                + done("Memory #" + id + " gelöscht: " + m.getTitle());
+                + done("Updated", id);
     }
 
     // ------------------------------------------------------------------ Dateien
@@ -330,7 +330,7 @@ public class FileMemoryStore implements MemoryBackend {
         // shortcut: der Medientyp wird beim Lesen aus dem Namen geraten, ein angegebener geht verloren
         return "Datei '" + p + "' (" + MediaTypes.orGuess(mediaType, p) + ", " + MediaTypes.size(size)
                 + ") an Memory #" + id + " " + (existed ? "ersetzt" : "angehängt") + "."
-                + done("Datei " + p + " an Memory #" + id);
+                + done("Updated", id);
     }
 
     @Override
@@ -345,8 +345,7 @@ public class FileMemoryStore implements MemoryBackend {
         delete(at.files().resolve(p));
         at.meta().touch(Instant.now());
         putIndex(at);
-        return "Datei '" + p + "' von Memory #" + id + " entfernt." + done("Datei " + p + " von Memory #" + id
-                + " entfernt");
+        return "Datei '" + p + "' von Memory #" + id + " entfernt." + done("Updated", id);
     }
 
     @Override
@@ -401,7 +400,7 @@ public class FileMemoryStore implements MemoryBackend {
                 return "Memory #" + id + " war nicht geteilt.";
             }
             copies.forEach(this::remove);
-            return "Freigabe von Memory #" + id + " zurückgenommen." + done("Memory #" + id + " nicht mehr geteilt");
+            return "Freigabe von Memory #" + id + " zurückgenommen." + done("Updated", id);
         }
         if (at.meta().isEphemeral()) {
             throw new IllegalArgumentException("Memory #" + id + " ist " + at.meta().getType().label() + " und bleibt "
@@ -419,7 +418,7 @@ public class FileMemoryStore implements MemoryBackend {
         putIndex(target);
         return "Memory #" + id + " für alle geteilt: als #" + copyId + " nach „" + GLOBAL + "“ kopiert, für alle "
                 + "Benutzer schreibgeschützt. Spätere Änderungen mit memories_share erneut teilen."
-                + done("Memory #" + id + " geteilt als #" + copyId + ": " + m.getTitle());
+                + done("Updated", id);
     }
 
     @Override
@@ -505,8 +504,9 @@ public class FileMemoryStore implements MemoryBackend {
 
     // ------------------------------------------------------------------ intern
 
-    private String done(String commitMessage) {
-        String note = sync.commit(commitMessage);
+    /** Commit-Message fest: „Added Memory (id)“ bzw. „Updated Memory (id)“ – auch für Löschen, Dateien, Teilen. */
+    private String done(String action, long id) {
+        String note = sync.commit(action + " Memory (" + id + ")");
         changed();
         return note;
     }

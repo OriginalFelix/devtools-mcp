@@ -103,10 +103,10 @@ class GitMemorySyncTest {
         a.delete(id, false);
 
         String history = b.history(id, null); // holt vorher
-        assertThat(history).contains("gelöscht: Verlauf", "aktualisiert: Verlauf", "angelegt: Verlauf",
+        assertThat(history).contains("Updated Memory (" + id + ")", "Added Memory (" + id + ")",
                 "+Zweite Fassung", "-Erste Fassung", "/alt/" + id + ".md", "/neu/" + id + ".md");
-        assertThat(history.indexOf("gelöscht")).isLessThan(history.indexOf("angelegt"));
-        assertThat(b.history(id, 1)).contains("gelöscht").doesNotContain("angelegt");
+        assertThat(history.indexOf("Updated")).isLessThan(history.indexOf("Added"));
+        assertThat(b.history(id, 1)).contains("Updated Memory").doesNotContain("Added");
         assertThat(b.history(42, null)).startsWith("Kein Verlauf");
     }
 
