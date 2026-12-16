@@ -7,11 +7,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 import systems.grebe.devtools.mcp.backend.memories.FileMemoryStore;
 import systems.grebe.devtools.mcp.config.ModuleSettings;
 import systems.grebe.devtools.mcp.config.SettingsStore;
+import systems.grebe.devtools.mcp.core.ToolRegistry;
 import systems.grebe.devtools.mcp.modules.shares.ShareViews;
 import systems.grebe.devtools.mcp.remote.BackendMemories;
 
@@ -27,6 +29,7 @@ public class MemoryStorage implements MemoryBackend {
 
     private final BackendMemories database;
     private final SettingsStore store;
+    private final ObjectProvider<ToolRegistry> registry;
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     private Key key;
     private FileMemoryStore files;
@@ -34,14 +37,19 @@ public class MemoryStorage implements MemoryBackend {
     private record Key(String storage, Path dir, String url) {
     }
 
-    public MemoryStorage(BackendMemories database, SettingsStore store) {
+    // ToolRegistry per Provider: die Registry hängt über die Module selbst an diesem Speicher
+    public MemoryStorage(BackendMemories database, SettingsStore store, ObjectProvider<ToolRegistry> registry) {
         this.database = database;
         this.store = store;
+        this.registry = registry;
         database.addChangeListener(this::changed);
     }
 
     MemoryBackend current() {
-        Map<String, String> v = store.module(MemoriesModule.ID).map(ModuleSettings::values).orElse(Map.of());
+        // wirksame Einstellungen: mit Backend liegen sie dort, nicht in settings.json
+        ToolRegistry r = registry.getIfAvailable();
+        Map<String, String> v = r != null ? r.settings(MemoriesModule.ID).values()
+                : store.module(MemoriesModule.ID).map(ModuleSettings::values).orElse(Map.of());
         String storage = v.getOrDefault(MemoriesModule.STORAGE, MemoriesModule.STORAGE_DATABASE);
         if (!MemoriesModule.STORAGE_DIRECTORY.equals(storage) && !MemoriesModule.STORAGE_GIT.equals(storage)) {
             return database;

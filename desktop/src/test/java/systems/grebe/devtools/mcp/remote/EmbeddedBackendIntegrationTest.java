@@ -214,6 +214,20 @@ class EmbeddedBackendIntegrationTest {
     }
 
     @Test
+    void storageSettingFromBackendRoutesMemoriesToDirectory(@TempDir Path dir) throws IOException {
+        // die Einstellung landet im Backend, nicht in settings.json – der Speicher muss sie trotzdem sehen
+        registry.updateConfig("memories", Map.of("storage", "directory", "storageDirectory", dir.toString()));
+        try {
+            memories.save("Im Verzeichnis", "Nicht in der Datenbank.", null, null, null, null, List.of(), 5_000);
+            try (var files = Files.walk(dir)) {
+                assertThat(files.filter(Files::isRegularFile)).isNotEmpty();
+            }
+        } finally {
+            registry.updateConfig("memories", Map.of("storage", "database"));
+        }
+    }
+
+    @Test
     void lockedFieldsAreRejectedWhenSaving() throws InterruptedException {
         profiles.saveGlobal("sonar", new Overrides(null, Map.of(), Map.of("organization", "fest")));
         profiles.setLocks("sonar", Set.of("organization"));
