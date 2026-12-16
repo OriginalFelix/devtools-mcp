@@ -83,9 +83,10 @@ class GitMemorySyncTest {
         assertThat(ben.search("omega", null, null, null, null, null, null))
                 .contains("Release-Ablauf", "anna@example.invalid").doesNotContain("Notiz");
         assertThat(git(tmp.resolve("ben"), "ls-files").output())
-                .contains("root.idx", "anna@example.invalid/user.idx", "anna@example.invalid/devtools/project.idx",
+                .contains("root.idx", FileMemoryStore.userFolder("anna@example.invalid") + "/user.idx",
+                        FileMemoryStore.userFolder("anna@example.invalid") + "/devtools/project.idx",
                         "global/user.idx", "global/devtools/project.idx")
-                .doesNotContain(".local");
+                .doesNotContain(".local", "anna@example.invalid/");
         assertThat(git(tmp.resolve("anna"), "status", "--porcelain").output()).isBlank();
     }
 
