@@ -51,7 +51,7 @@ class FileMemoryStoreTest {
         FileMemoryStore store = store(ANNA);
         long id = id(store.save("Ticket ABC-1 reviewt: Kriterien fehlen", "Zeile 1\n---\nZeile: 2", null, "proj",
                 "ticket-review", "ABC-1", List.of("Review"), 10_000));
-        assertThat(commits).hasSize(1);
+        assertThat(commits).containsExactly("Added Memory (" + id + ")");
         assertThat(Files.readString(dir.resolve(FileMemoryStore.userFolder(ANNA) + "/proj/project.idx")))
                 .contains("\"ABC-1\"", "\"review\"", "Kriterien fehlen", ANNA).doesNotContain("Zeile 1");
         assertThat(Files.readString(dir.resolve(FileMemoryStore.userFolder(ANNA) + "/proj/" + id + ".md"))).isEqualTo("Zeile 1\n---\nZeile: 2");
