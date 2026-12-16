@@ -107,6 +107,15 @@ public class Memory {
         this.updatedAt = now;
     }
 
+    /** Aus einer Datei gelesen ({@link FileMemoryStore}) – ohne Datenbank. */
+    static Memory restore(long id, String owner, String title, String content, String project, String skill,
+                          String reference, String tags, MemoryViews.Type type, Instant created, Instant updated) {
+        Memory m = new Memory(owner, title, content, project, skill, reference, tags, type, created);
+        m.id = id;
+        m.updatedAt = updated;
+        return m;
+    }
+
     List<String> tagList() {
         return tags == null || tags.isBlank() ? List.of() : Arrays.asList(tags.split(","));
     }

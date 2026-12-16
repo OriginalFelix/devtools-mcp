@@ -17,6 +17,9 @@ import systems.grebe.devtools.mcp.modules.shares.ShareViews;
  */
 public interface MemoryBackend {
 
+    String NO_HISTORY = "Einen Änderungsverlauf gibt es nur mit dem Memory-Speicher „git“ (Module → Memories → "
+            + "Speicher) – sonst zählt nur der aktuelle Stand, den memories_view(id) zeigt.";
+
     /** Nach jeder Änderung aufgerufen (beliebiger Thread). */
     void addChangeListener(Runnable listener);
 
@@ -81,6 +84,15 @@ public interface MemoryBackend {
 
     /** Freigaben einer eigenen Memory. */
     List<ShareViews.Share> shares(long id);
+
+    /**
+     * Änderungsverlauf einer Memory, neueste Änderung zuerst – auch einer gelöschten.
+     *
+     * @param limit höchstens so viele Änderungen, {@code null} = Standard
+     */
+    default String history(long id, Integer limit) {
+        throw new IllegalArgumentException(NO_HISTORY);
+    }
 
     /** Mögliche Ziele einer Freigabe (Benutzer, Rollen, ggf. alle); ohne Team-Server leer. */
     default List<ShareViews.Candidate> shareTargets() {

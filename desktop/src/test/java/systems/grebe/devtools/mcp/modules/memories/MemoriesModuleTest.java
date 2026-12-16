@@ -25,7 +25,7 @@ class MemoriesModuleTest {
     void toolsStayForTemporaryMemoriesWithoutSwitches() {
         // ohne Schalter bleiben save/update/delete und die Dateien – dann nur für temporäre Memories
         assertThat(module.createTools(config(Map.of()))).extracting(t -> t.getToolDefinition().name())
-                .containsExactlyInAnyOrder("search", "view", "save", "update", "attach_file", "remove_file",
+                .containsExactlyInAnyOrder("search", "view", "history", "save", "update", "attach_file", "remove_file",
                         "delete", "share");
         assertThat(module.createTools(config(Map.of(MemoriesModule.ALLOW_SHARE, "false"))))
                 .extracting(t -> t.getToolDefinition().name()).doesNotContain("share");

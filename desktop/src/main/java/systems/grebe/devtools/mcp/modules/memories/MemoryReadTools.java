@@ -48,6 +48,15 @@ public class MemoryReadTools {
         return service.search(query, project, skill, tag, MemoryWriteTools.type(type), days, limit);
     }
 
+    @Tool(name = "history", description = "Änderungsverlauf einer Memory (nur Memory-Speicher git): je Änderung "
+            + "Datum, Commit und Diff des Texts bzw. der angehängten Dateien, neueste zuerst – auch für gelöschte "
+            + "Memories und über Projektwechsel hinweg." + ShellHints.MEMORIES)
+    public String history(
+            @ToolParam(description = ID) long id,
+            @ToolParam(required = false, description = "Max. Änderungen (Standard 10)") Integer limit) {
+        return service.history(id, limit);
+    }
+
     @Tool(name = "view", description = "Lädt eine Memory (frühere Aktion) vollständig. Mit file_path eine "
             + "angehängte Datei: Text kommt direkt, Binäres (Bild, PDF …) wird als lokale Datei gespeichert und ihr "
             + "Pfad genannt – mit target_path an einen bestimmten Ort." + ShellHints.MEMORIES)

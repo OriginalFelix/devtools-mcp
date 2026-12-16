@@ -185,14 +185,14 @@ public class MemoryService implements MemoryBackend {
                 .toList();
     }
 
-    private static MemoryViews.Entry entry(Memory m, String user) {
+    static MemoryViews.Entry entry(Memory m, String user) {
         return new MemoryViews.Entry(m.getId(), m.getTitle(), m.getContent(), m.getProject(), m.getSkill(),
                 m.getReference(), m.tagList(), m.getType(), m.getCreatedAt(), m.getUpdatedAt(),
                 m.getFiles().stream().map(MemoryService::view).toList(),
                 m.getOwner().equals(user) ? null : m.getOwner());
     }
 
-    private static MemoryViews.File view(MemoryFile f) {
+    static MemoryViews.File view(MemoryFile f) {
         return new MemoryViews.File(f.getPath(), f.getSize(), f.getMediaType(), f.getBlob(), f.getUpdatedAt());
     }
 
@@ -205,9 +205,18 @@ public class MemoryService implements MemoryBackend {
         if (days != null && days < 1) {
             throw new IllegalArgumentException("'days' muss mindestens 1 sein (leer = beliebig alt).");
         }
-        int max = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(MAX_LIMIT, limit));
         String user = users.email();
-        List<Hit> found = find(user, query, project, skill, tag, type, days, max);
+        return searchResult(find(user, query, project, skill, tag, type, days, limit(limit)), query, project, skill,
+                tag, type, days, user);
+    }
+
+    static int limit(Integer limit) {
+        return limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(MAX_LIMIT, limit));
+    }
+
+    /** Ergebnistext von memories_search – auch für {@link FileMemoryStore}. */
+    static String searchResult(List<Hit> found, String query, String project, String skill, String tag,
+                               MemoryViews.Type type, Integer days, String user) {
         String filters = describeFilters(query, project, skill, tag, type, days);
         if (found.isEmpty()) {
             return filters.isEmpty()
@@ -252,7 +261,7 @@ public class MemoryService implements MemoryBackend {
     }
 
     /** Kompakter Kopf (eine Zeile Metadaten) plus Inhalt. */
-    private static String render(Memory m, String user) {
+    static String render(Memory m, String user) {
         StringBuilder sb = new StringBuilder("# #").append(m.getId()).append(' ').append(m.getTitle()).append('\n');
         List<String> parts = new ArrayList<>();
         if (!m.getOwner().equals(user)) {
@@ -300,6 +309,12 @@ public class MemoryService implements MemoryBackend {
         List<Long> earlier = r == null ? List.of() : sameReference(user, r);
         Memory m = memories.save(new Memory(user, t, body, p, s, r, tg, type, Instant.now()));
         changed();
+        return saved(m, earlier);
+    }
+
+    /** @param earlier andere Memories mit demselben Bezug */
+    static String saved(Memory m, List<Long> earlier) {
+        String r = m.getReference();
         String msg = "Memory #" + m.getId() + (m.isEphemeral() ? " (" + m.getType().label() + ")" : "")
                 + " gespeichert.";
         if (!earlier.isEmpty()) {
@@ -314,11 +329,22 @@ public class MemoryService implements MemoryBackend {
     public String update(long id, String title, String content, String append, MemoryViews.Type type,
                          String project, String skill, String reference, List<String> tags, boolean temporaryOnly,
                          int maxContentChars) {
+        Memory m = own(users.email(), id);
+        String result = apply(m, title, content, append, type, project, skill, reference, tags, temporaryOnly,
+                maxContentChars);
+        changed();
+        return result;
+    }
+
+    /** Ändert die Felder einer eigenen Memory (geprüft wie {@link #update}) und liefert den Ergebnistext. */
+    static String apply(Memory m, String title, String content, String append, MemoryViews.Type type,
+                        String project, String skill, String reference, List<String> tags, boolean temporaryOnly,
+                        int maxContentChars) {
+        long id = m.getId();
         if (content != null && append != null) {
             throw new IllegalArgumentException("Entweder 'content' (ersetzt den Inhalt) oder 'append' (hängt einen "
                     + "Nachtrag an) angeben, nicht beides.");
         }
-        Memory m = own(users.email(), id);
         if (temporaryOnly) {
             requireTemporary(m, "geändert");
             if (type == MemoryViews.Type.PERMANENT) {
@@ -367,7 +393,6 @@ public class MemoryService implements MemoryBackend {
             return "Keine Änderung an Memory #" + id + " – mindestens ein Feld angeben (z.B. append).";
         }
         m.touch(now);
-        changed();
         return "Memory #" + id + " aktualisiert (" + String.join(", ", changes) + ").";
     }
 
@@ -490,7 +515,7 @@ public class MemoryService implements MemoryBackend {
                 + MediaTypes.size(f.getSize()) + ").";
     }
 
-    private static MemoryFile requireFile(Memory m, String path) {
+    static MemoryFile requireFile(Memory m, String path) {
         return m.file(path).orElseThrow(() -> new IllegalArgumentException("Memory #" + m.getId() + " hat keine Datei '"
                 + path + "'. Vorhanden: " + (m.getFiles().isEmpty() ? "keine"
                 : m.getFiles().stream().map(MemoryFile::getPath).collect(Collectors.joining(", ")))));
@@ -799,7 +824,7 @@ public class MemoryService implements MemoryBackend {
     }
 
     /** Ohne Freigabe für dauerhafte Memories: nur temporäre und Rückrufe dürfen geändert bzw. gelöscht werden. */
-    private static void requireTemporary(Memory m, String action) {
+    static void requireTemporary(Memory m, String action) {
         if (!m.isEphemeral()) {
             throw new IllegalArgumentException("Memory #" + m.getId() + " ist dauerhaft und darf hier nicht "
                     + action + " werden – ohne Freigabe nur temporäre Memories und Rückrufe. Freigabe für dauerhafte "
@@ -833,7 +858,7 @@ public class MemoryService implements MemoryBackend {
         }
     }
 
-    private static String requireTitle(String title) {
+    static String requireTitle(String title) {
         String t = title == null ? "" : title.strip().replaceAll("\\s+", " ");
         if (t.isEmpty()) {
             throw new IllegalArgumentException("'title' fehlt: eine Zeile, was getan wurde, z.B. 'Ticket ABC-123 "
@@ -846,7 +871,7 @@ public class MemoryService implements MemoryBackend {
         return t;
     }
 
-    private static String requireContent(String content, String field, int maxContentChars) {
+    static String requireContent(String content, String field, int maxContentChars) {
         if (content == null || content.isBlank()) {
             throw new IllegalArgumentException("'" + field + "' darf nicht leer sein.");
         }
@@ -857,7 +882,7 @@ public class MemoryService implements MemoryBackend {
         return content;
     }
 
-    private static String normalizeProject(String project) {
+    static String normalizeProject(String project) {
         String p = blankToNull(project);
         if (p != null && p.length() > MAX_PROJECT) {
             throw new IllegalArgumentException("'project' ist zu lang (max. " + MAX_PROJECT + " Zeichen) – den "
@@ -866,7 +891,7 @@ public class MemoryService implements MemoryBackend {
         return p;
     }
 
-    private static String normalizeSkill(String skill) {
+    static String normalizeSkill(String skill) {
         String s = blankToNull(skill);
         if (s == null) {
             return null;
@@ -879,7 +904,7 @@ public class MemoryService implements MemoryBackend {
         return s;
     }
 
-    private static String normalizeReference(String reference) {
+    static String normalizeReference(String reference) {
         String r = blankToNull(reference);
         if (r != null && r.length() > MAX_REFERENCE) {
             throw new IllegalArgumentException("'reference' ist zu lang (max. " + MAX_REFERENCE + " Zeichen).");
@@ -887,7 +912,7 @@ public class MemoryService implements MemoryBackend {
         return r;
     }
 
-    private static String blankToNull(String s) {
+    static String blankToNull(String s) {
         return s == null || s.isBlank() ? null : s.strip();
     }
 }

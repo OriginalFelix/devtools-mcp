@@ -23,7 +23,8 @@ public class MemoryShareTools {
     }
 
     @Tool(name = "share", description = "Teilt eine eigene Memory mit Benutzern, Rollen oder allen auf dem "
-            + "Team-Server – sie finden sie mit memories_search und lesen sie samt Dateien, schreibgeschützt. Ohne "
+            + "Team-Server (Speicher directory/git: Kopie nach „global“ für alle) – sie finden sie mit "
+            + "memories_search und lesen sie samt Dateien, schreibgeschützt. Ohne "
             + "Ziele: aktuelle Freigaben; revoke=true nimmt zurück. Der Nutzer bestätigt das Teilen. Nur auf "
             + "ausdrücklichen Wunsch." + ShellHints.MEMORIES)
     @ToolHints(destructive = false, openWorld = true)
