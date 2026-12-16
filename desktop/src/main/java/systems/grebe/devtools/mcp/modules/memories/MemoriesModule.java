@@ -26,8 +26,8 @@ import systems.grebe.devtools.mcp.modules.skills.SkillsModule;
  * Episodisches Gedächtnis für das LLM: Memories halten fest, was bei früheren Aufgaben konkret passiert ist (Ticket
  * reviewt, Fehler behoben, Entscheidung getroffen). Ergänzt die Skills – die registrierten, wiederverwendbaren Abläufe
  * je Aufgabentyp (z.B. {@code ticket-review}) – um die einzelnen Durchläufe; eine Memory kann auf den Skill verweisen,
- * nach dem gearbeitet wurde. Die Memories liegen im Backend ({@link MemoryBackend}) und gehören der E-Mail des
- * Benutzerkontos.
+ * nach dem gearbeitet wurde. Wo die Memories liegen, entscheidet die Einstellung „Speicher“ ({@link MemoryStorage}):
+ * im Backend (gehören der E-Mail des Benutzerkontos), in einem lokalen Verzeichnis oder in einem Git-Repository.
  *
  * <p>Memories sind dauerhaft, außer LLM oder Nutzer geben ausdrücklich {@code TEMPORARY} an – oder {@code INVOCATION}
  * für einen Rückruf nach einer lang laufenden Aktion ({@link systems.grebe.devtools.mcp.core.InvocationService}).
@@ -45,6 +45,12 @@ public class MemoriesModule implements ToolModule {
     static final String MAX_CONTENT = "maxContentChars";
     static final int DEFAULT_MAX_CONTENT = 20_000;
     static final String FILE_DIRS = "fileDirectories";
+    static final String STORAGE = "storage";
+    static final String STORAGE_DATABASE = "database";
+    static final String STORAGE_DIRECTORY = "directory";
+    static final String STORAGE_GIT = "git";
+    static final String STORAGE_DIR = "storageDirectory";
+    static final String GIT_URL = "gitRepository";
 
     private final MemoryBackend memories;
     private final DataHome home;
@@ -77,7 +83,8 @@ public class MemoriesModule implements ToolModule {
         return "Gedächtnis für frühere Aktionen: Das LLM hält nach einer Aufgabe fest, was getan, entschieden und "
                 + "herausgefunden wurde (z.B. ein Ticket-Review mit Ergebnis), samt angehängter Dateien (Screenshots, "
                 + "Logs … ohne Größengrenze), und findet es später per Suche wieder. "
-                + "Gespeichert im Backend (eingebettet oder Team-Server) je Benutzerkonto.";
+                + "Gespeichert im Backend (eingebettet oder Team-Server) je Benutzerkonto, in einem lokalen "
+                + "Verzeichnis oder in einem Git-Repository.";
     }
 
     @Override
@@ -94,7 +101,8 @@ public class MemoriesModule implements ToolModule {
                 Begründung, offene Punkte; dazu project, skill, reference). Folgeaktion zur selben Sache: \
                 `memories_update` mit `append`. Keine Geheimnisse. Belege wie Screenshots, Logs oder Exporte mit \
                 `memories_attach_file` anhängen (`source_path` für lokale Dateien, beliebig groß); `memories_view` mit \
-                `file_path` liefert Text bzw. speichert Binäres lokal.
+                `file_path` liefert Text bzw. speichert Binäres lokal. Mit Speicher git zeigt `memories_history` \
+                den Änderungsverlauf einer Memory.
                 - Von anderen Benutzern geteilte Memories („geteilt von …“) erscheinen in der Suche, sind aber \
                 schreibgeschützt. Eigene teilt `memories_share` (nur auf Wunsch).
                 - Typ: Standard dauerhaft. `type=TEMPORARY` nur, wenn der Nutzer es so will oder für kurzlebige \
@@ -123,6 +131,20 @@ public class MemoriesModule implements ToolModule {
     @Override
     public List<ConfigField> configSchema() {
         return List.of(
+                ConfigField.of(STORAGE, "Speicher", FieldType.ENUM)
+                        .withOptions(STORAGE_DATABASE, STORAGE_DIRECTORY, STORAGE_GIT).withDefault(STORAGE_DATABASE)
+                        .withHelp("database: im Backend (eingebettet oder Team-Server, mit Teilen). directory: als "
+                                + "Dateien in einem lokalen Verzeichnis. git: wie directory in einem Git-Repository nur für "
+                                + "Memories, auch für mehrere Benutzer – nach jeder Änderung Commit direkt auf main "
+                                + "und Push, vor jeder Suche fetch/pull, Konflikte werden ohne Verlust "
+                                + "zusammengeführt. Struktur: <benutzer>/<projekt>/ (project.idx, <id>.md, "
+                                + "Anhänge), global/ für geteilte, .local/ für temporäre (nie committet); Autor = "
+                                + "git user.email. Vorhandene Memories werden beim Wechsel nicht umgezogen."),
+                ConfigField.of(STORAGE_DIR, "Memory-Verzeichnis (directory/git)", FieldType.DIRECTORY)
+                        .withHelp("Ablage bzw. Git-Klon; leer = „memories“ im Datenordner der App."),
+                ConfigField.of(GIT_URL, "Git-Repository (git)", FieldType.STRING)
+                        .withHelp("URL des Repositorys; wird ins Memory-Verzeichnis geklont, wenn dort noch keins "
+                                + "liegt. Leer = vorhandenes Repository im Verzeichnis bzw. neues lokales ohne Push."),
                 ConfigField.of(ALLOW_WRITE, "Anlegen und Nachtragen erlauben", FieldType.BOOLEAN).withDefault("true")
                         .withHelp("save, update, attach_file, remove_file für dauerhafte Memories; temporäre und "
                                 + "Rückrufe gehen immer."),

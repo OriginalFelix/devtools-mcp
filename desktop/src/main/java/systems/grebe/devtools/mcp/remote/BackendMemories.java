@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 import systems.grebe.devtools.mcp.api.MediaTypes;
 import systems.grebe.devtools.mcp.modules.memories.MemoryBackend;
@@ -18,7 +17,8 @@ import systems.grebe.devtools.mcp.modules.shares.ShareViews;
  * Memories im Backend über GraphQL – eingebettet oder auf dem Team-Server, wie {@link BackendSkills}. Änderungen (auch
  * von anderen Desktop-Apps) meldet die Subscription {@code memoriesChanged}.
  */
-@Primary // eingebettet ist auch der MemoryService des Backends ein MemoryBackend – die App geht immer über GraphQL
+// nicht @Primary: das ist MemoryStorage (Datenbank, Verzeichnis oder Git); eingebettet ist auch der MemoryService ein
+// MemoryBackend – die App geht für die Datenbank immer über GraphQL
 @Component
 public class BackendMemories implements MemoryBackend {
 
